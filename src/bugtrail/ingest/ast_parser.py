@@ -109,12 +109,13 @@ class FileInfo:
 
 @dataclass
 class ClassInfo:
-    qname: str
+    qname: str  # emitted key: `mod.C`, or `mod.C@lineno` for a second definition
     name: str
     file: str
     module: str
     lineno: int
     end_lineno: int
+    defkey: str = ""  # the name code uses to reach it (`mod.C`), shared by duplicates
     raw_bases: list[str] = field(default_factory=list)
     bases: list[str] = field(default_factory=list)  # resolved, internal classes only
     methods: dict[str, str] = field(default_factory=dict)  # method name -> function qname
@@ -122,7 +123,7 @@ class ClassInfo:
 
 @dataclass
 class FunctionInfo:
-    qname: str
+    qname: str  # emitted key: `mod.f`, or `mod.f@lineno` for a second definition
     name: str
     file: str
     module: str
@@ -134,6 +135,7 @@ class FunctionInfo:
     code: str
     is_test: bool
     search_text: str = ""
+    defkey: str = ""  # the name code uses to reach it (`mod.f`), shared by duplicates
     calls: list[str] = field(default_factory=list)  # raw callee expressions
     var_types: dict[str, str] = field(default_factory=dict)  # local name -> raw type expr
 
@@ -368,7 +370,8 @@ def _extract(
 
     def add_class(node: ast.ClassDef, class_stack: list[ClassInfo]) -> None:
         prefix = class_stack[-1].qname if class_stack else info.module
-        qname = unique(f"{prefix}.{node.name}", node.lineno)
+        defkey = f"{prefix}.{node.name}"
+        qname = unique(defkey, node.lineno)
         cls = ClassInfo(
             qname=qname,
             name=node.name,
@@ -376,6 +379,7 @@ def _extract(
             module=info.module,
             lineno=node.lineno,
             end_lineno=node.end_lineno or node.lineno,
+            defkey=defkey,
             raw_bases=[b for b in (callee_expr(x) for x in node.bases) if b],
         )
         repo.classes[qname] = cls
@@ -385,7 +389,8 @@ def _extract(
         owner = stack[-1] if stack else None
         prefix = owner.qname if owner else info.module
         first_line = min([node.lineno, *(d.lineno for d in node.decorator_list)])
-        qname = unique(f"{prefix}.{node.name}", first_line)
+        defkey = f"{prefix}.{node.name}"
+        qname = unique(defkey, first_line)
         doc = (ast.get_docstring(node) or "")[:DOC_MAX_CHARS]
         code = (ast.get_source_segment(source, node) or "")[:CODE_MAX_CHARS]
         in_test_class = owner is not None and owner.name.startswith("Test")
@@ -402,6 +407,7 @@ def _extract(
             doc=doc,
             code=code,
             is_test=is_test,
+            defkey=defkey,
             calls=_calls_in(node),
             var_types=_local_types(node),
         )
@@ -424,6 +430,16 @@ class _Resolver:
         for q, fn in repo.functions.items():
             if not fn.is_test:
                 self.by_name[fn.name].append(q)
+        # Resolution works on defkeys (`mod.f`); the first definition's emitted key equals its
+        # defkey, so lookups in repo.functions/classes work. `expand` then yields every
+        # definition sharing that defkey (`mod.f`, `mod.f@12`): with conditional definitions
+        # (if/else, try/except) any of them may be the one that runs.
+        self.defs: dict[str, list[str]] = defaultdict(list)
+        for obj in [*repo.classes.values(), *repo.functions.values()]:
+            self.defs[obj.defkey or obj.qname].append(obj.qname)
+
+    def expand(self, key: str) -> list[str]:
+        return self.defs.get(key) or [key]
 
     def symbol(self, full: str, depth: int = 0) -> str | None:
         """Resolve a dotted name to a function or class qname, following re-exports."""
@@ -520,17 +536,21 @@ def _resolve(repo: ParsedRepo) -> None:
     for cls in repo.classes.values():
         for raw in cls.raw_bases:
             base = r.name_in_module(cls.module, raw)
-            if base in repo.classes and base != cls.qname:
-                cls.bases.append(base)
-                repo.inherits.append((cls.qname, base))
+            if base not in repo.classes:
+                continue
+            for b in r.expand(base):
+                if b != cls.qname and b in repo.classes:
+                    cls.bases.append(b)
+                    repo.inherits.append((cls.qname, b))
 
     best: dict[tuple[str, str], float] = {}
     for fn in repo.functions.values():
         for expr in fn.calls:
-            for dst, conf in r.resolve_call(fn, expr):
-                if dst != fn.qname:
-                    key = (fn.qname, dst)
-                    best[key] = max(best.get(key, 0.0), conf)
+            for target, conf in r.resolve_call(fn, expr):
+                for dst in r.expand(target):
+                    if dst != fn.qname and dst in repo.functions:
+                        key = (fn.qname, dst)
+                        best[key] = max(best.get(key, 0.0), conf)
     repo.calls = [CallEdge(s, d, c) for (s, d), c in sorted(best.items())]
 
     modules = {f.module: f.path for f in repo.files.values()}
@@ -580,15 +600,53 @@ def iter_python_files(root: Path) -> list[Path]:
     return out
 
 
-def parse_repo(root: str | Path) -> ParsedRepo:
-    """Parse every Python file under `root` and resolve calls, imports, inheritance, tests."""
-    root = Path(root)
-    repo = ParsedRepo(root=str(root))
+def is_indexed_path(rel: str) -> bool:
+    """Same filter as `iter_python_files`, on a posix path relative to the repo root."""
+    parts = rel.split("/")
+    return rel.endswith(".py") and not any(p in SKIP_DIRS or p.startswith(".") for p in parts[:-1])
+
+
+def _normalize_imports(repo: ParsedRepo) -> None:
+    """Rewrite absolute imports that only work because a directory is on `sys.path`.
+
+    Test folders often have no `__init__.py` (pytest inserts the folder into `sys.path`),
+    so `tests/test_a.py` can write `from helpers import x` for `tests/helpers.py`. Our module
+    names are path-based (`tests.helpers`), so such a target is re-anchored on the importing
+    file's own package when, and only when, its first component is not a module of the repo.
+    """
+    modules = {f.module for f in repo.files.values()}
+    roots = {m.split(".")[0] for m in modules}
+
+    def anchor(target: str, package: str) -> str:
+        if not package or target.split(".")[0] in roots:
+            return target
+        candidate = f"{package}.{target}"
+        parts = candidate.split(".")
+        if any(
+            ".".join(parts[:i]) in modules for i in range(len(parts), package.count(".") + 1, -1)
+        ):
+            return candidate
+        return target
+
+    for f in repo.files.values():
+        if f.path.endswith("__init__.py"):
+            continue  # a package: its imports are already absolute or properly relative
+        package = f.module.rpartition(".")[0]
+        f.imports = {alias: anchor(t, package) for alias, t in f.imports.items()}
+        f.imported = {anchor(t, package) for t in f.imported}
+
+
+def parse_sources(sources: dict[str, str], root: str = "") -> ParsedRepo:
+    """Parse `{posix relative path: source}` and resolve calls, imports, inheritance, tests.
+
+    Taking sources (not a folder) lets history ingestion parse a repo straight from git
+    blobs at a given commit, with no checkout.
+    """
+    repo = ParsedRepo(root=root)
     parsed: list[tuple[FileInfo, ast.Module, str, bool]] = []
-    for path in iter_python_files(root):
-        rel = path.relative_to(root).as_posix()
+    for rel in sorted(sources):
+        source = sources[rel]
         try:
-            source = path.read_bytes().decode("utf-8", errors="replace")
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", SyntaxWarning)
                 tree = ast.parse(source, filename=rel)
@@ -599,7 +657,18 @@ def parse_repo(root: str | Path) -> ParsedRepo:
         _record_imports(tree, info, is_package=rel.endswith("__init__.py"))
         repo.files[rel] = info
         parsed.append((info, tree, source, is_test_file(rel)))
+    _normalize_imports(repo)
     for info, tree, source, test_file in parsed:
         _extract(tree, source, info, repo, test_file)
     _resolve(repo)
     return repo
+
+
+def parse_repo(root: str | Path) -> ParsedRepo:
+    """Parse every Python file under the folder `root`."""
+    root = Path(root)
+    sources = {
+        p.relative_to(root).as_posix(): p.read_bytes().decode("utf-8", errors="replace")
+        for p in iter_python_files(root)
+    }
+    return parse_sources(sources, root=str(root))

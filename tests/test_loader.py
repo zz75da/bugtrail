@@ -100,4 +100,22 @@ def test_cli_rebuilds_store(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     out = capsys.readouterr().out
     assert "Function" in out and "CALLS" in out
     with relate.connect(str(db), read_only=True) as c:
-        assert graph_stats(c)["nodes"]["Function"] == 24
+        assert graph_stats(c)["nodes"]["Function"] == 37
+
+
+# ---- (b) re-ingest replaces the repo's slice
+
+
+def test_reload_drops_stale_nodes(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "m.py").write_text("def kept():\n    gone()\n\ndef gone():\n    pass\n")
+    path = tmp_path / "stale.rl"
+    with relate.connect(str(path)) as c:
+        load(c, parse_repo(src), repo="r")
+        (src / "m.py").write_text("def kept():\n    pass\n")
+        load(c, parse_repo(src), repo="r")
+        names = [row["q"] for row in c.execute("MATCH (f:Function) RETURN f.qname AS q")]
+        assert names == ["m.kept"]
+        assert "CALLS" not in graph_stats(c)["relationships"]
+        assert graph_stats(c)["nodes"]["Repo"] == 1

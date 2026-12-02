@@ -162,7 +162,77 @@ def test_builtins_and_generic_methods_make_no_edges(repo: ParsedRepo) -> None:
 
 
 def test_inherits(repo: ParsedRepo) -> None:
-    assert repo.inherits == [("toyapp.http.RetrySession", "toyapp.http.Session")]
+    assert ("toyapp.http.RetrySession", "toyapp.http.Session") in repo.inherits
+
+
+# ---- (a) duplicate definitions: edges reach every emitted key, not only the first
+
+
+def test_duplicate_definitions_in_fixture(repo: ParsedRepo) -> None:
+    assert {"toyapp.compat.to_text", "toyapp.compat.to_text@12"} <= set(repo.functions)
+    assert repo.functions["toyapp.compat.to_text@12"].defkey == "toyapp.compat.to_text"
+    c = calls(repo)
+    assert c[("toyapp.compat.show", "toyapp.compat.to_text")] == 1.0
+    assert c[("toyapp.compat.show", "toyapp.compat.to_text@12")] == 1.0
+
+
+def test_inherits_reaches_every_definition_of_the_base(repo: ParsedRepo) -> None:
+    assert ("toyapp.compat.StrictCodec", "toyapp.compat.Codec") in repo.inherits
+    assert ("toyapp.compat.StrictCodec", "toyapp.compat.Codec@24") in repo.inherits
+
+
+def test_tests_edges_reach_duplicates(repo: ParsedRepo) -> None:
+    dsts = {e.dst for e in repo.tests if e.src == "tests.test_compat.test_to_text"}
+    assert dsts == {"toyapp.compat.to_text", "toyapp.compat.to_text@12"}
+
+
+def test_every_edge_endpoint_is_an_emitted_key(repo: ParsedRepo) -> None:
+    for e in [*repo.calls, *repo.tests]:
+        assert e.src in repo.functions and e.dst in repo.functions
+    for s, d in repo.inherits:
+        assert s in repo.classes and d in repo.classes
+
+
+# ---- (c) relative imports and test folders without __init__.py
+
+
+@pytest.mark.parametrize(
+    ("src", "dst"),
+    [
+        # `from .. import config` inside toyapp/sub/__init__.py
+        ("toyapp.sub.load", "toyapp.config.load_settings"),
+        # `from .fmt import pretty` inside an __init__.py
+        ("toyapp.sub.load_pretty", "toyapp.sub.fmt.pretty"),
+        # `from ..config import parse_ini` two levels down
+        ("toyapp.sub.fmt.pretty", "toyapp.config.parse_ini"),
+        # `from .. import models; models.Response(...)`
+        ("toyapp.sub.fmt.wrap", "toyapp.models.Response.__init__"),
+        # `from helpers import make_session` in tests/ (no __init__.py: rootless import)
+        ("tests.test_compat.test_with_helper", "tests.helpers.make_session"),
+    ],
+)
+def test_relative_and_rootless_imports(repo: ParsedRepo, src: str, dst: str) -> None:
+    assert calls(repo)[(src, dst)] == 1.0
+
+
+def test_rootless_import_makes_file_edge(repo: ParsedRepo) -> None:
+    assert ("tests/test_compat.py", "tests/helpers.py") in repo.imports
+    assert ("toyapp/sub/fmt.py", "toyapp/config.py") in repo.imports
+
+
+def test_rootless_rewrite_leaves_stdlib_alone(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").write_text("import os\nfrom json import loads\n")
+    imports = parse_repo(tmp_path).files["tests/test_a.py"].imports
+    assert imports == {"os": "os", "loads": "json.loads"}
+
+
+def test_parse_sources_matches_parse_repo(repo: ParsedRepo) -> None:
+    from bugtrail.ingest.ast_parser import iter_python_files, parse_sources
+
+    sources = {p.relative_to(FIXTURE).as_posix(): p.read_text() for p in iter_python_files(FIXTURE)}
+    again = parse_sources(sources)
+    assert again.calls == repo.calls and again.tests == repo.tests
 
 
 def test_imports_are_file_to_file(repo: ParsedRepo) -> None:
@@ -203,3 +273,19 @@ def test_duplicate_qnames_get_line_suffix(tmp_path: Path) -> None:
         "import sys\nif sys.version_info > (3,):\n    def f(): pass\nelse:\n    def f(): pass\n"
     )
     assert set(parse_repo(tmp_path).functions) == {"m.f", "m.f@5"}
+
+
+def test_methods_of_duplicate_classes(tmp_path: Path) -> None:
+    (tmp_path / "m.py").write_text(
+        "try:\n"
+        "    class C:\n"
+        "        def m(self): pass\n"
+        "except ImportError:\n"
+        "    class C:\n"
+        "        def m(self): pass\n"
+        "def use():\n"
+        "    C()\n"
+    )
+    r = parse_repo(tmp_path)
+    assert set(r.classes) == {"m.C", "m.C@5"}
+    assert r.classes["m.C@5"].methods == {"m": "m.C@5.m"}

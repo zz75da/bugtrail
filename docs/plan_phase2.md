@@ -1,6 +1,7 @@
 # Phase 2 plan: ingestion from the syntax tree (AST)
 
-Status: implemented in commit `10cfbd4`. Review points (a)–(c) below are follow-ups, not yet done.
+Status: implemented in commit `10cfbd4`. Review points (a)–(c) done in the follow-up commit
+(see `docs/decisions.md` D1–D4 and `docs/progress.md`).
 
 ## Goal
 

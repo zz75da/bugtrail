@@ -24,6 +24,23 @@ SCHEMA = [
 
 Q_REPO = "MERGE (r:Repo {name: $name}) SET r.url = $url, r.commit = $commit"
 
+# Every node BugTrail writes for a repo carries `repo`; dropping that slice before a load means
+# a function deleted from the code can't survive as a stale node from an earlier load.
+Q_DELETE_REPO = "MATCH (n) WHERE n.repo = $repo DETACH DELETE n"
+
+FUNCTION_COLUMNS = (
+    "qname",
+    "name",
+    "file",
+    "lineno",
+    "end_lineno",
+    "signature",
+    "doc",
+    "code",
+    "is_test",
+    "search_text",
+)
+
 Q_FILES = """
 UNWIND $rows AS row
 MERGE (f:File {path: row.path})
@@ -108,12 +125,13 @@ def load(
     url: str = "",
     commit: str = "",
 ) -> None:
-    """Load a parsed repo in one transaction. MERGE everywhere, so re-running is a no-op."""
+    """Replace the repo's slice of the graph with `parsed`, in one transaction.
+
+    The old slice (every node with `repo = $repo`) is deleted first, so the result depends
+    only on `parsed`, never on what an earlier load left behind.
+    """
     create_schema(conn)
-    functions = [
-        {k: v for k, v in asdict(f).items() if k not in ("calls", "class_qname", "module")}
-        for f in parsed.functions.values()
-    ]
+    functions = [{k: getattr(f, k) for k in FUNCTION_COLUMNS} for f in parsed.functions.values()]
     classes = [
         {
             k: v
@@ -141,6 +159,7 @@ def load(
     ]
     conn.autocommit = False
     try:
+        conn.execute(Q_DELETE_REPO, {"repo": repo})
         conn.execute(Q_REPO, {"name": repo, "url": url, "commit": commit})
         for query, rows in steps:
             for batch in _batches(rows):

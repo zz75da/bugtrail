@@ -103,6 +103,23 @@ One explicit transaction (`conn.autocommit = False` ... `commit()`), `UNWIND $ro
 Loading is not the bottleneck; Python parsing is. Re-running `load` on the same store is a
 no-op (tested), thanks to `MERGE` + unique constraints.
 
+## Local environment notes
+
+- In the VS Code-integrated PowerShell started before the install, `relate` is not on `PATH`
+  (the installer updates the *user* PATH; already-running hosts keep the old one). Calling
+  `& "$env:LOCALAPPDATA\Programs\relate\relate.exe"` works. Not a Relate bug.
+- `MATCH (n) WHERE n.repo = $repo DETACH DELETE n` (label-less match, property filter) works
+  inside an explicit transaction (Phase 2 follow-up, `test_reload_drops_stale_nodes`).
+
+## Feedback to send
+
+Drafts for `relate agent-feedback`. **Not sent**: to review first.
+
+1. **`feedback status` is not a subcommand** (seen in Phase 1). Draft: "`relate agent-feedback`
+   suggests checking the status of a report, but there is no `status` subcommand; an agent
+   following the hint gets an unknown-command error. Either add it or drop the hint."
+   *(Exact wording of the hint to be re-checked before sending.)*
+
 ## Questions still open
 
 - Relate's own MCP server (`relate serve --mcp stdio --read-only`): to try in Phase 6.
