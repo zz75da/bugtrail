@@ -1,0 +1,29 @@
+# Private study notes, never commit
+private/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets
+.env
+
+# Local stores and runs (only data/bugtrail.rl is committed)
+cache/
+runs/
+*.rl
+!data/bugtrail.rl
+*.rl-wal
+*.rl.lock
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

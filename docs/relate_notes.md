@@ -1,0 +1,97 @@
+# Relate notes (verified, not guessed)
+
+Everything here was checked by running code against the versions below
+(`spikes/relate_spike.py`, `tests/test_spike.py`), plus `relate agent-context`, the
+Relate skill bundle (`relate skill install --agent claude-code`) and relatedb.ai/docs
+("Verified against relate 1.5.0").
+
+## Pinned versions
+
+| Component | Version | How to check |
+|---|---|---|
+| Relate CLI | **1.5.0** (windows, x86_64, Apache 2.0 binary) | `relate --version --json` |
+| relate-db (Python, PyPI) | **1.5.0** | `uv run python -c "import relate; print(relate.__version__)"` |
+| Python | **3.12.12** (project requires >= 3.11) | `uv run python --version` |
+| uv | 0.12.1 | `uv --version` |
+| OS used for verification | Windows 11 (PowerShell 7) | |
+
+`relate-db` is pinned with `==1.5.0` in `pyproject.toml` so the store format and
+query behavior match the CLI judges will install.
+
+Install on Windows: `irm https://relatedb.ai/install.ps1 | iex` installs to
+`%LOCALAPPDATA%\Programs\relate\relate.exe` and adds it to the user PATH (open a new
+terminal afterwards). It needs the Windows OpenSSH Client (present here: OpenSSH 9.5p2).
+To upgrade on Windows, rerun the installer (`relate upgrade` can't replace a running exe).
+
+## Python package vs CLI: same syntax, same results
+
+The spike's four queries (BM25, vector, RRF hybrid, 2-hop traversal) were run through
+both `relate-db` and `relate query --read-only` on the same `.rl` file.
+**Same rows, same order, same scores** (to float precision). No syntax difference found.
+`test_cli_gives_same_hybrid_ranking` keeps checking this (skipped when the CLI is absent).
+
+Parameter passing differs only in mechanics:
+
+| | Python | CLI |
+|---|---|---|
+| String | `{"q": "settings file crash"}` | `--param "q=settings file crash"` (bare words are strings) |
+| Integer | `{"k": 5}` | `--param k=5` (parsed as JSON) |
+| List / vector | `{"v": [0.1, ...]}` | `--param "v=[0.1, ...]"` works, although `--help` says "JSON scalar"; or `--fetch-params v=vec.json` for long vectors |
+| Read-only | `relate.connect(path, read_only=True)` | `--read-only` |
+
+## Differences from the master prompt's cheat sheet
+
+| Cheat sheet said | Reality in 1.5.0 | Impact |
+|---|---|---|
+| `with relate.connect(...) as conn` | Works. `relate.connect` also usable without `with`; call `close()` | none |
+| `conn.execute(...).single()` / `.fetchall()` | Works. Rows are `Record` dicts; `.data()` gives plain dicts | none |
+| Vector index = ANN | **Exact scan** with a top-k heap. HNSW keys are accepted but ignored | Exact results, cost linear in #functions. Fine for repos of a few thousand functions |
+| Cosine score | **Rebounded to [0, 1]** (1 = same direction, 0.5 = orthogonal), not raw cosine | Don't threshold on raw-cosine intuitions |
+| Store with `vector(row.emb, 384, FLOAT32)` | Plain lists are also searchable. A list of the **wrong length is silently skipped** by SEARCH; `vector(...)` fails loudly instead | Keep `vector(..., 384, FLOAT32)` as a guard |
+| RRF via `CALL () { ... UNION ALL ... }` | Works. Rank each branch with `ORDER BY score DESC` + `collect` + `UNWIND range(...)` | Implemented in `HYBRID_RRF`, verified against a Python RRF |
+| `COMBINE ... USING WRRF` | Exists only as preview (`RELATE_PREVIEW=hybrid-search`) | Not used (preview features may change) |
+
+## Full-text gotchas (important for BugTrail)
+
+1. **Identifiers are not split on `_`**. `load` does not match `load_settings`; dots do split
+   (`app.config.x` matches `config`). Code search needs a separate indexed property with
+   identifiers split into words (`load_settings` -> `load settings`, `parseINI` -> `parse ini`).
+   Planned for Phase 2 (`f.search_text`).
+2. **Raw issue text breaks the parser.** Errors seen:
+   `grouping parentheses are not supported` (`foo(`), `range brackets are not supported`
+   (`[x]`, `{x}`), `a ':' field prefix needs a term after it` (`Error: ...`),
+   `a literal term the analyzer reads as several is a phrase, which is not supported`
+   (`"a b"`), `a '!' clause modifier is not supported`, `a '~'/'^' suffix needs a term`.
+   Backslash escapes work (`\[section\]`), but the robust approach is to **sanitize, not
+   escape**: extract `[A-Za-z0-9_]+` tokens, lowercase `AND/OR/NOT`, join with spaces,
+   cap the clause count (max 1024). Planned for `retrieval/bm25.py`.
+3. Operators `AND`/`OR`/`NOT` only when uppercase; lowercase `and` is a plain term.
+4. Wildcards `*` and `?` work (`load*`). No phrases, no stemming, no stop words by default
+   (default analyzer `standard-no-stop-words`).
+5. BM25 scores are not normalized and only comparable within one search.
+6. `LIMIT` is mandatory inside `SEARCH`; full-text `SEARCH` takes no `WHERE` (filter after).
+   Vector `WHERE` only on properties declared in `WITH [...]`; equality, IN, ranges, `AND`.
+
+## Other verified behavior
+
+- `.rl` single file: created on first `connect`, persists after close (test reopens it).
+- `read_only=True` rejects writes with `WriteOnReadOnlyAccessDatabase`. Unlimited readers;
+  one writer process. A `.rl` held by a writer can't be opened read-only (locked).
+- Indexes can be created after the data is loaded; existing nodes are indexed.
+- Connections are thread-affine: use a connection only on the thread that opened it.
+  (Relevant for Streamlit and the MCP server in Phase 6/7.)
+
+## Relate's git-to-graph extension: considered, not used
+
+`relate run git-to-graph` imports commits and **file-level** `CO_CHANGED`, `TOUCHED`.
+It's not installed by default (`relate extension install git-to-graph`). BugTrail writes its
+own history ingestion because we need: function-level `MODIFIED`/`CO_CHANGED`; a cut at an
+exact `base_commit` ancestry (the extension cuts by date: `--until`); and hashed author
+emails (the extension stores `Person {email, name}` in clear). It may serve as a file-level
+cross-check later.
+
+## Questions still open
+
+- Unique constraint on `Function.qname` works with `MERGE`; behavior under a 10k-node batch
+  insert (speed, transaction size) to measure in Phase 2.
+- Relate's own MCP server (`relate serve --mcp stdio --read-only`): to try in Phase 6.
