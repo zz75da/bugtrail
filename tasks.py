@@ -29,6 +29,16 @@ def spike(c: Context, db: str = "cache/spike.rl") -> None:
     c.run(f"python spikes/relate_spike.py --db {db}")
 
 
+@task
+def ingest(c: Context, repo: str = "tests/fixtures/toyrepo", db: str = "", name: str = "") -> None:
+    """Parse a repo with the AST and load it into a Relate store, then print graph stats."""
+    from pathlib import Path
+
+    name = name or Path(repo).resolve().name
+    db = db or f"cache/{name}.rl"
+    c.run(f'python -m bugtrail.ingest "{repo}" --db "{db}" --name "{name}"')
+
+
 @task(pre=[lint, test])
 def check(c: Context) -> None:
     """Everything that must pass before a commit."""

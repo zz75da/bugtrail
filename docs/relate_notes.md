@@ -90,8 +90,19 @@ exact `base_commit` ancestry (the extension cuts by date: `--until`); and hashed
 emails (the extension stores `Person {email, name}` in clear). It may serve as a file-level
 cross-check later.
 
+## Bulk load performance (Phase 2, measured)
+
+One explicit transaction (`conn.autocommit = False` ... `commit()`), `UNWIND $rows` batches of
+1,000, `MERGE` on uniquely-constrained keys:
+
+| Repo | Functions | Relationships | Parse (AST) | Load into Relate | Store size |
+|---|---|---|---|---|---|
+| psf/requests (HEAD) | 638 | ~2,400 | 1.1 s | 0.3 s | 1.9 MB |
+| pytest-dev/pytest (HEAD) | 6,078 | ~33,000 | 10.4 s | 2.6 s | 21.0 MB |
+
+Loading is not the bottleneck; Python parsing is. Re-running `load` on the same store is a
+no-op (tested), thanks to `MERGE` + unique constraints.
+
 ## Questions still open
 
-- Unique constraint on `Function.qname` works with `MERGE`; behavior under a 10k-node batch
-  insert (speed, transaction size) to measure in Phase 2.
 - Relate's own MCP server (`relate serve --mcp stdio --read-only`): to try in Phase 6.

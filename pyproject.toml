@@ -26,10 +26,12 @@ packages = ["src/bugtrail"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "spikes"]
+norecursedirs = ["fixtures"]  # tests/fixtures/toyrepo holds test files that are data, not tests
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = ["tests/fixtures"]  # fixture line numbers are asserted in tests
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

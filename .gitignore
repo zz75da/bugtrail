@@ -23,6 +23,9 @@ runs/
 *.rl-wal
 *.rl.lock
 
+# Claude Code personal settings
+.claude/settings.local.json
+
 # Editors / OS
 .vscode/
 .idea/
