@@ -1,5 +1,6 @@
-# Private study notes, never commit
+# Private study notes and local master prompt, never commit
 private/
+docs/BUGTRAIL_CLAUDE_CODE_PROMPT.md
 
 # Python
 __pycache__/
