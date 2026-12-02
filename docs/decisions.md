@@ -41,3 +41,51 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
 - **Decision:** the parser takes `{path: source}`; `parse_repo` just reads a folder into it.
 - **Why:** Phase 3/5 parse a repo at `base_commit` straight from git blobs, with no checkout and
   no worktree, so the working copy is never touched and the snapshot is exact.
+
+## Phase 3: git history + embeddings
+
+### D5. Hunks mapped through the commit's own file version, matched by name
+- **Decision:** for each commit, parse the *new* blob of each changed file, find the functions
+  whose line span overlaps a hunk's new-side lines, and link to the base-commit function with
+  the same `defkey` (module + class + name).
+- **Alternatives:** map hunk line numbers directly onto the base-commit line ranges (wrong as
+  soon as lines drift); use git's `diff=python` funcname header (only gives the enclosing line
+  before the hunk, no class qualification).
+- **Why:** exact for the commit, robust to line drift; one `git cat-file --batch` process and a
+  per-blob cache keep it fast. Renames/moves are not followed (`--no-renames`), so a moved file's
+  older history is lost: accepted.
+
+### D6. History window and mass-edit filter
+- **Decision:** last 1,000 non-merge commits touching `*.py` before `base_commit`
+  (`--max-count`, configurable). Commits touching > 50 functions are dropped entirely; commits
+  touching > 20 still give `MODIFIED` but no `CO_CHANGED` pairs. `CO_CHANGED` needs ≥ 2 shared
+  commits.
+- **Alternatives:** full history (pytest: 18k commits); a date window.
+- **Why:** measured on requests/pytest: the biggest commits are formatter migrations, a `src/`
+  move, and annotation sweeps (470, 769, 248 functions...): they say nothing about which code
+  belongs together. Median commit touches 1–2 functions. A commit-count window is
+  reproducible regardless of commit dates.
+
+### D7. Leakage guard = `git log <base>` + explicit ancestor check
+- **Decision:** the snapshot is read from blobs at `base_commit` (no checkout); history comes
+  from `git log <base_commit>` (ancestors only); every stored commit is re-checked against
+  `git rev-list <base_commit>` and the build fails otherwise.
+- **Why:** the first guarantee is structural, the second is a cheap tripwire. Tested in
+  `test_no_leakage_after_base_commit` with a "future fix" commit.
+
+### D8. Embeddings: production functions only, 600 chars, sorted batches
+- **Decision:** embed non-test functions only; text = qname + signature + docstring + code,
+  cut at 600 chars; texts sorted by length, batch 16; SQLite cache keyed by sha1(model + text).
+  Queries get the BGE instruction prefix.
+- **Alternatives:** embed everything at full length (measured 4.5 texts/s → ~22 min for
+  pytest); a GPU; a smaller model.
+- **Why:** measured ~15 texts/s at 600 chars on this CPU; pytest has 2,385 production
+  functions of 6,078 (≈ 3 min, then cached across commits). Tests stay reachable via BM25 and
+  `TESTS` edges.
+
+### D9. Compact stores with `relate clone`
+- **Decision:** after a build, `relate clone` the store into a fresh file and replace it, when
+  the CLI is available.
+- **Why:** measured: pytest store 75 MB right after the one-transaction load, 18.7 MB after
+  clone, same content (counts checked). Matters for the committed demo store (< 50 MB). The
+  Python package has no clone/compact call (see `relate_notes.md`).

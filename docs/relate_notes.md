@@ -111,9 +111,37 @@ no-op (tested), thanks to `MERGE` + unique constraints.
 - `MATCH (n) WHERE n.repo = $repo DETACH DELETE n` (label-less match, property filter) works
   inside an explicit transaction (Phase 2 follow-up, `test_reload_drops_stale_nodes`).
 
+## Store size after a large load (Phase 3, measured)
+
+| Store | Right after build | After `relate clone` |
+|---|---|---|
+| pytest @ HEAD (6,078 functions, 2,385 embeddings, history) | 75.1 MB | 18.7 MB |
+| requests @ HEAD | 16.5 MB | 2.3 MB |
+
+`relate info --database cache/pytest.rl` shows `wal segments past checkpoint: 1` both before and
+after; reopening read-write and closing (`flush()` + `close()`) does not shrink the file.
+`relate clone SRC DEST` rewrites it compactly in ~1.4 s with identical counts. Workaround in
+`pipeline.compact_store()`. Note: `relate info` takes `--database PATH`, not a positional path.
+
+Minimal repro (PowerShell):
+```powershell
+uv run python -m bugtrail.ingest cache/repos/pytest --db cache/p.rl --commit HEAD  # 75 MB w/o compaction
+relate info --database cache/p.rl          # total bytes ~75e6
+relate clone cache/p.rl cache/p2.rl        # ~19e6, same node/relationship counts
+```
+
 ## Feedback to send
 
 Drafts for `relate agent-feedback`. **Not sent**: to review first.
+
+2. **No way to compact a `.rl` bundle from Python, and no hint that it's needed.** Draft:
+   "After one large write transaction (~47k relationships, 2.4k 384-dim vectors), a `.rl`
+   bundle stays at 75 MB; `relate clone` produces an identical 18.7 MB store. Closing the
+   connection doesn't shrink it. Could closing checkpoint+truncate, or could the Python package
+   expose `clone`/`compact`? A note in the docs about bundle growth would also help."
+3. **`relate info <path>` positional is rejected** ("unexpected argument to info"), while
+   `relate query` accepts a path-first form. Minor: accept a positional path, or mention
+   `--database` in the error.
 
 1. **`feedback status` is not a subcommand** (seen in Phase 1). Draft: "`relate agent-feedback`
    suggests checking the status of a report, but there is no `status` subcommand; an agent

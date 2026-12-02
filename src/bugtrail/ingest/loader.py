@@ -9,6 +9,8 @@ from typing import Any
 import relate
 
 from bugtrail.ingest.ast_parser import ParsedRepo
+from bugtrail.ingest.embed import DIM
+from bugtrail.ingest.git_history import History
 
 BATCH = 1000
 
@@ -17,10 +19,48 @@ SCHEMA = [
     "CREATE CONSTRAINT file_path IF NOT EXISTS FOR (f:File) REQUIRE f.path IS UNIQUE",
     "CREATE CONSTRAINT class_qname IF NOT EXISTS FOR (c:Class) REQUIRE c.qname IS UNIQUE",
     "CREATE CONSTRAINT fn_qname IF NOT EXISTS FOR (f:Function) REQUIRE f.qname IS UNIQUE",
+    "CREATE CONSTRAINT commit_sha IF NOT EXISTS FOR (c:Commit) REQUIRE c.sha IS UNIQUE",
     # search_text holds identifiers split into words (Relate's analyzer keeps `a_b` whole)
     "CREATE FULLTEXT INDEX fn_text IF NOT EXISTS "
     "FOR (f:Function) ON EACH [f.name, f.qname, f.search_text]",
+    # exact cosine scan in Relate 1.5; `repo` and `is_test` are filterable inside SEARCH
+    "CREATE VECTOR INDEX fn_embedding IF NOT EXISTS "
+    "FOR (f:Function) ON (f.embedding) WITH [f.repo, f.is_test] "
+    f"OPTIONS {{indexConfig: {{`vector.dimensions`: {DIM}, "
+    "`vector.similarity_function`: 'cosine'}}",
 ]
+
+Q_COMMITS = """
+UNWIND $rows AS row
+MERGE (c:Commit {sha: row.sha})
+SET c.date = row.date, c.message = row.message, c.author_hash = row.author_hash, c.repo = $repo
+"""
+
+Q_MODIFIED = """
+UNWIND $rows AS row
+MATCH (c:Commit {sha: row.sha}), (f:Function {qname: row.qname})
+MERGE (c)-[:MODIFIED]->(f)
+"""
+
+# Summary of the history on the function itself: cheap to read at query time
+Q_FN_HISTORY = """
+UNWIND $rows AS row
+MATCH (f:Function {qname: row.qname})
+SET f.change_count = row.n, f.last_modified = row.last
+"""
+
+Q_CO_CHANGED = """
+UNWIND $rows AS row
+MATCH (a:Function {qname: row.a}), (b:Function {qname: row.b})
+MERGE (a)-[r:CO_CHANGED]->(b)
+SET r.count = row.n
+"""
+
+Q_EMBEDDINGS = f"""
+UNWIND $rows AS row
+MATCH (f:Function {{qname: row.qname}})
+SET f.embedding = vector(row.emb, {DIM}, FLOAT32)
+"""
 
 Q_REPO = "MERGE (r:Repo {name: $name}) SET r.url = $url, r.commit = $commit"
 
@@ -124,11 +164,14 @@ def load(
     repo: str,
     url: str = "",
     commit: str = "",
+    history: History | None = None,
+    embeddings: dict[str, list[float]] | None = None,
 ) -> None:
     """Replace the repo's slice of the graph with `parsed`, in one transaction.
 
     The old slice (every node with `repo = $repo`) is deleted first, so the result depends
-    only on `parsed`, never on what an earlier load left behind.
+    only on the inputs, never on what an earlier load left behind.
+    `history` adds Commit / MODIFIED / CO_CHANGED; `embeddings` maps qname -> vector.
     """
     create_schema(conn)
     functions = [{k: getattr(f, k) for k in FUNCTION_COLUMNS} for f in parsed.functions.values()]
@@ -157,6 +200,11 @@ def load(
         (Q_IMPORTS, [{"src": s, "dst": d} for s, d in parsed.imports]),
         (Q_INHERITS, [{"src": s, "dst": d} for s, d in parsed.inherits]),
     ]
+    if history is not None:
+        steps += _history_steps(history)
+    if embeddings:
+        rows = [{"qname": q, "emb": v} for q, v in embeddings.items() if q in parsed.functions]
+        steps.append((Q_EMBEDDINGS, rows))
     conn.autocommit = False
     try:
         conn.execute(Q_DELETE_REPO, {"repo": repo})
@@ -170,6 +218,26 @@ def load(
         raise
     finally:
         conn.autocommit = True
+
+
+def _history_steps(history: History) -> list[tuple[str, list[dict[str, Any]]]]:
+    commits = [
+        {"sha": c.sha, "date": c.date, "message": c.message, "author_hash": c.author_hash}
+        for c in history.commits
+    ]
+    modified = [{"sha": c.sha, "qname": q} for c in history.commits for q in sorted(c.functions)]
+    per_fn: dict[str, list[str]] = {}
+    for c in history.commits:
+        for q in c.functions:
+            per_fn.setdefault(q, []).append(c.date)
+    fn_rows = [{"qname": q, "n": len(d), "last": max(d)} for q, d in sorted(per_fn.items())]
+    co = [{"a": a, "b": b, "n": n} for a, b, n in history.co_changed]
+    return [
+        (Q_COMMITS, commits),
+        (Q_MODIFIED, modified),
+        (Q_FN_HISTORY, fn_rows),
+        (Q_CO_CHANGED, co),
+    ]
 
 
 def graph_stats(conn: relate.Connection) -> dict[str, dict[str, int]]:

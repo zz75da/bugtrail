@@ -95,8 +95,9 @@ def test_file_rollup(conn: relate.Connection) -> None:
 
 def test_cli_rebuilds_store(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "cli.rl"
-    ingest_main([str(FIXTURE), "--db", str(db), "--name", "toyrepo"])
-    ingest_main([str(FIXTURE), "--db", str(db), "--name", "toyrepo"])  # rebuild, no dupes
+    args = [str(FIXTURE), "--db", str(db), "--name", "toyrepo", "--no-embed"]
+    ingest_main(args)
+    ingest_main(args)  # rebuild, no dupes
     out = capsys.readouterr().out
     assert "Function" in out and "CALLS" in out
     with relate.connect(str(db), read_only=True) as c:
