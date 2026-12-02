@@ -51,3 +51,81 @@ Tests: 69 passed. Ruff clean.
   model the common case explicitly.
 - **Accept sources, not folders.** A pure function over `{path: text}` can be fed from disk,
   from git blobs or from a test string: one parser, three uses.
+
+## Phase 3: git history + embeddings
+
+### Done
+- `ingest/git_history.py`: snapshot at a commit from git blobs (`read_tree`, no checkout);
+  `git log -p -U0 --raw` before `base_commit`, hunks mapped to functions through each commit's
+  own file version, matched to the snapshot by `defkey` (D5); mass-edit filter (D6);
+  `Commit {sha, date (UTC), message, author_hash}`, `MODIFIED`, `CO_CHANGED {count}`, plus
+  `Function.change_count` / `last_modified`.
+- Leakage: `assert_no_leakage` (ancestor check, D7), called on every build.
+  **Leakage test:** `test_no_leakage_after_base_commit` builds a 4-commit repo where commit 4 is
+  the "future fix" and checks it, and the function it adds, never reach a graph built at commit 3.
+- `ingest/embed.py`: fastembed `BAAI/bge-small-en-v1.5` (384 d, model cached in
+  `cache/fastembed`), SQLite cache, BGE query prefix; `HashEmbedder` for tests (D8).
+- Vector index `fn_embedding` (`WITH [f.repo, f.is_test]`), stored with `vector(..., 384, FLOAT32)`.
+- `ingest/pipeline.build_store()` (one call: parse → history → embed → load → compact, D9).
+  CLI: `uv run python -m bugtrail.ingest <repo> --db <x.rl> --commit <rev> [--no-embed]`.
+
+### Numbers (HEAD, 1,000-commit window)
+| Repo | Commits kept / walked | Mass edits dropped | MODIFIED | CO_CHANGED | Embedded | History | Embed (cold) | Store |
+|---|---|---|---|---|---|---|---|---|
+| requests | 603 / 1000 | 4 | 1,465 | 278 | ~250 prod fns | 9.9 s | 12 s | 2.3 MB |
+| pytest | 892 / 1000 | 14 | 4,013 | 898 | 2,385 | 29 s | ~170 s | 18.7 MB (75 MB before compaction) |
+
+Tests: 85 passed. Ruff clean.
+
+### Open questions
+- Renamed/moved files lose their older history (`--no-renames`). Following renames would need
+  mapping old paths to new modules; not worth it yet.
+- Store bloat before `relate clone` (Relate feedback draft #2).
+
+### What you learned
+- **Leakage is structural first, tested second.** `git log <base>` can only see ancestors, so
+  the fix commit is unreachable by construction; the ancestor check and the "future fix" test
+  make sure no later refactor breaks that guarantee silently.
+- **Line numbers drift, names don't.** A hunk's line numbers are only meaningful in *that
+  commit's* version of the file, so we parse that version and carry the function *name* forward.
+- **Big commits are noise.** One formatter run "co-changes" every function with every other.
+  A per-commit cap turns co-change from noise into signal.
+- **CPU embedding cost is about tokens.** Attention cost grows with length: cutting texts to 600
+  chars tripled throughput; sorting by length reduces padding waste in each batch; caching by
+  content hash makes re-indexing other commits nearly free.
+
+## Phase 4: retrievers 1–4 + LlamaIndex adapter
+
+### Done
+- `retrieval/base.py`: `Hit(qname, file, score, evidence_path)` + `explain()`; `file_ranking`
+  (`max` / `sum3`).
+- `bm25.py`: Relate full-text; raw issue text **sanitized** (word tokens, identifiers split,
+  stop words dropped, ≤ 200 terms) so tracebacks and code can't break the parser.
+- `vector.py`: Relate vector index, filtered on `repo` inside `SEARCH`.
+- `hybrid.py`: RRF in one Cypher query (`CALL () { ... UNION ALL ... }`), each list 50 deep.
+- `graph_expand.py` (`hybrid_graph`): 30 hybrid seeds (tests allowed as seeds), 2-hop
+  propagation over `CALLS` (both ways), `TESTS`, `CO_CHANGED`, weight / sqrt(degree), decay 0.5
+  on hop 2; the strongest contribution chain is the hit's `evidence_path`. Tests never returned.
+- `llamaindex_adapter.py`: `BugTrailRetriever(BaseRetriever)`, function or file level.
+- Tests: `tests/test_retrieval.py` (11), incl. Cypher RRF == Python RRF, a TESTS-edge path, a
+  2-hop CALLS path, and LlamaIndex `RetrieverEvaluator` MRR == hand-computed 1/3.
+
+### Numbers (requests @ HEAD, one proxy/redirect issue, warm)
+bm25 19 ms · hybrid 31 ms · hybrid_graph 57 ms · vector ~1.4 s on the first call (model load),
+then ~tens of ms. Example evidence path:
+`query -[bm25#7+vector#4]-> requests.auth.HTTPProxyAuth.__call__ -[CALLS]-> requests.auth._basic_auth_str`.
+
+### Open questions
+- Hubs (`Session.request`) climb in `hybrid_graph`: weights to tune on the dev split (Phase 5).
+- Vector always returns k hits, even unrelated ones; under RRF its rank 1 ties with BM25's rank 1.
+
+### What you learned
+- **Sanitize, don't escape.** A query parser has many special characters; keeping only word
+  tokens is simpler and provably safe, and BM25 ignores punctuation anyway.
+- **RRF fuses ranks because scores don't share a scale.** BM25 7.6 vs cosine 0.88 can't be
+  added; 1/(60+rank) can.
+- **Graph expansion = personalized PageRank, lite.** Seeds get mass from the query; mass flows
+  along typed edges with weights and decays with distance; dividing by sqrt(degree) stops hubs
+  from collecting everything.
+- **Explainability for free.** Keeping the argmax contribution per node gives each answer a
+  concrete chain (query → test → function → callee) instead of an opaque score.
