@@ -30,10 +30,11 @@ from bugtrail.llm.budget import BudgetGuard
 from bugtrail.retrieval import STRATEGIES, GraphWeights, file_ranking, make_retriever
 from bugtrail.retrieval.mentions import resolve_mentions
 
-CONFIG = Path("data/eval_config.json")
+CONFIG = Path("data/eval_config.json")  # Phase 5b (tuned on tune23)
+CONFIG_P6 = Path("data/eval_config_p6.json")  # Phase 6 (tuned on dev6, frozen before fresh)
 FETCH_K = 50  # function hits fetched per query (files are aggregated from these)
 GRAPHLIKE = ("hybrid_mentions", "hybrid_graph")
-GRID_FILE_MODES = ("max", "sum3")
+GRID_FILE_MODES = ("max", "sum3", "wtop3")
 GRID_MENTION_FN = (0.5, 1.0)
 GRID_MENTION_FILE = (0.1, 0.3)
 GRID_ALPHA = (0.1, 0.25, 0.5)
@@ -62,7 +63,10 @@ def _li_file_mrr(retriever, query: str, gold: Gold, mode: str) -> float:
 
 
 def evaluate(
-    instances: list[Instance], variants: list[Variant], cross_check: bool = True
+    instances: list[Instance],
+    variants: list[Variant],
+    cross_check: bool = True,
+    production_only: bool = False,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """One row per (instance, variant). Returns (rows, skipped instance ids).
 
@@ -85,7 +89,7 @@ def evaluate(
             qtype = question_type(inst.problem_statement, gold.functions, gold.files)
             n_mentions = len(resolve_mentions(conn, inst.short_repo, inst.problem_statement))
             for label, strategy, mode, weights in variants:
-                r = make_retriever(strategy, conn, inst.short_repo, emb, weights)
+                r = make_retriever(strategy, conn, inst.short_repo, emb, weights, production_only)
                 t = time.perf_counter()
                 hits = r.retrieve(inst.problem_statement, FETCH_K)
                 latency = (time.perf_counter() - t) * 1000
@@ -190,12 +194,20 @@ def tune_variants() -> list[Variant]:
     return variants
 
 
-def tune(split: str = "tune") -> dict[str, Any]:
+def tune(split: str = "tune", production_only: bool = False, out: Path = CONFIG) -> dict[str, Any]:
     variants = tune_variants()
-    rows, skipped = evaluate(load_instances(split=split), variants, cross_check=False)
+    rows, skipped = evaluate(
+        load_instances(split=split), variants, cross_check=False, production_only=production_only
+    )
     summary = summarize(rows)
     weights_by_label = {lbl: w for lbl, _, _, w in variants}
-    config: dict[str, Any] = {"tuned_on": split, "file_mode": {}, "weights": {}, "scores": {}}
+    config: dict[str, Any] = {
+        "tuned_on": split,
+        "production_only": production_only,
+        "file_mode": {},
+        "weights": {},
+        "scores": {},
+    }
     for s in STRATEGIES:
         best = max(
             (lbl for lbl in summary if lbl.split("|")[0] == s),
@@ -206,16 +218,16 @@ def tune(split: str = "tune") -> dict[str, Any]:
             config["weights"][s] = asdict(weights_by_label[best])
     config["scores"] = {lbl: round(objective(v["all"]), 4) for lbl, v in summary.items()}
     config["skipped"] = skipped
-    CONFIG.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-    out_dir = _run_dir("tune")
+    out.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    out_dir = _run_dir(f"tune-{split}" + ("-prod" if production_only else ""))
     (out_dir / "metrics.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     _write_rows(out_dir, rows)
     print(json.dumps({k: v for k, v in config.items() if k != "scores"}, indent=2))
     return config
 
 
-def load_config() -> dict[str, Any]:
-    cfg = json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {}
+def load_config(path: Path = CONFIG) -> dict[str, Any]:
+    cfg = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     cfg.setdefault("file_mode", {})
     weights = cfg.setdefault("weights", {})
     if "graph" in cfg:  # Phase 5 format (data/eval_config_v1.json)
@@ -293,13 +305,15 @@ def results_table(
     return "\n".join(lines) + "\n"
 
 
-def run(split: str, strategies: list[str], llm: str) -> Path:
+def run(split: str, strategies: list[str], llm: str, config: Path = CONFIG) -> Path:
     if llm != "none":
-        raise SystemExit("only --llm none is implemented (agent: Phase 6)")
-    cfg = load_config()
+        raise SystemExit("agents are evaluated by bugtrail.eval.run_agent_eval")
+    cfg = load_config(config)
     variants = [(s, s, cfg["file_mode"].get(s, "max"), weights_for(cfg, s)) for s in strategies]
     instances = load_instances(split=split)
-    rows, skipped = evaluate(instances, variants)
+    rows, skipped = evaluate(
+        instances, variants, production_only=bool(cfg.get("production_only", False))
+    )
     summary = summarize(rows)
     pairs = paired_report(rows)
     n = len({r["instance_id"] for r in rows})
@@ -331,18 +345,23 @@ def run(split: str, strategies: list[str], llm: str) -> Path:
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="python -m bugtrail.eval.run_eval")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    t = sub.add_parser("tune", help="grid on the tune split, writes data/eval_config.json")
-    t.add_argument("--split", default="tune", choices=["tune", "dev"])
+    t = sub.add_parser("tune", help="grid on a tuning split, writes a config JSON")
+    t.add_argument("--split", default="tune", choices=["tune", "dev", "dev6"])
+    t.add_argument("--production-only", action="store_true", help="D23: drop test-file hits")
+    t.add_argument("--out", type=Path, default=CONFIG)
     r = sub.add_parser("run", help="evaluate strategies on a split")
-    r.add_argument("--split", default="fresh", choices=["fresh", "tune", "dev", "test", "all"])
+    r.add_argument(
+        "--split", default="fresh", choices=["fresh", "tune", "dev", "test", "all", "dev6"]
+    )
     r.add_argument("--strategies", default=",".join(STRATEGIES))
     r.add_argument("--llm", default="none", choices=["none", "ollama", "anthropic", "gemini"])
+    r.add_argument("--config", type=Path, default=CONFIG)
     args = ap.parse_args(argv)
     if args.cmd == "tune":
-        tune(args.split)
+        tune(args.split, args.production_only, args.out)
         print(BudgetGuard().summary())
     else:
-        run(args.split, args.strategies.split(","), args.llm)
+        run(args.split, args.strategies.split(","), args.llm, args.config)
 
 
 if __name__ == "__main__":

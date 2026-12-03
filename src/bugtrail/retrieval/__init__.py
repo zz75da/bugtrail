@@ -6,8 +6,9 @@ from dataclasses import replace
 
 import relate
 
+from bugtrail.ingest.ast_parser import is_test_file
 from bugtrail.ingest.embed import Embedder
-from bugtrail.retrieval.base import Hit, Retriever, file_ranking
+from bugtrail.retrieval.base import FILE_MODES, Hit, Retriever, file_ranking
 from bugtrail.retrieval.bm25 import BM25Retriever
 from bugtrail.retrieval.graph_expand import GraphExpandRetriever, GraphWeights
 from bugtrail.retrieval.hybrid import HybridRetriever
@@ -18,12 +19,40 @@ from bugtrail.retrieval.vector import VectorRetriever
 STRATEGIES = ("bm25", "vector", "hybrid", "hybrid_mentions", "hybrid_graph")
 
 
+class ProductionOnly:
+    """D23: never return functions that live in test files (fixtures, helpers, factories).
+
+    `is_test` only marks test functions themselves; a fix never lands in a test file, so
+    any hit there is noise. Filtering at query time keeps existing stores valid.
+    """
+
+    def __init__(self, inner: Retriever) -> None:
+        self.inner = inner
+        self.name = inner.name
+
+    def retrieve(self, query: str, k: int = 10) -> list[Hit]:
+        hits = self.inner.retrieve(query, 2 * k + 20)
+        return [h for h in hits if not is_test_file(h.file)][:k]
+
+
 def make_retriever(
     name: str,
     conn: relate.Connection,
     repo: str,
     embedder: Embedder,
     weights: GraphWeights | None = None,
+    production_only: bool = False,
+) -> Retriever:
+    r = _make(name, conn, repo, embedder, weights)
+    return ProductionOnly(r) if production_only else r
+
+
+def _make(
+    name: str,
+    conn: relate.Connection,
+    repo: str,
+    embedder: Embedder,
+    weights: GraphWeights | None,
 ) -> Retriever:
     if name == "bm25":
         return BM25Retriever(conn, repo)
@@ -40,7 +69,9 @@ def make_retriever(
 
 
 __all__ = [
+    "FILE_MODES",
     "STRATEGIES",
+    "ProductionOnly",
     "BM25Retriever",
     "GraphExpandRetriever",
     "GraphWeights",

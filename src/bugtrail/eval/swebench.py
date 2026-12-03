@@ -27,6 +27,16 @@ REPOS = {  # SWE-bench repo -> local clone under cache/repos
     "pytest-dev/pytest": "pytest",
     "pallets/flask": "flask",
 }
+# Phase 6 dev set (`dev6`): small Python repos disjoint from the frozen fresh split. SWE-bench's
+# test split has no requests/pytest/flask bugs left, so these come from its `dev` and `train`
+# splits: repo -> (local clone name, SWE-bench split).
+DEV6_REPOS = {
+    "marshmallow-code/marshmallow": ("marshmallow", "dev"),
+    "pylint-dev/astroid": ("astroid", "dev"),
+    "tiangolo/fastapi": ("fastapi", "train"),
+}
+DEV6_MAX = 80
+ALL_REPOS = {**REPOS, **{r: name for r, (name, _) in DEV6_REPOS.items()}}
 # Order matters: an instance is tagged with the first (most curated) dataset that has it.
 SOURCES = {
     "verified": "princeton-nlp/SWE-bench_Verified",
@@ -36,6 +46,7 @@ SOURCES = {
 FILTER_URL = "https://datasets-server.huggingface.co/filter?"
 SUBSET = Path("data/swebench_subset.jsonl")
 FRESH = Path("data/swebench_fresh.jsonl")
+DEV6 = Path("data/swebench_dev6.jsonl")
 FIELDS = ("instance_id", "repo", "base_commit", "created_at", "problem_statement", "patch")
 
 
@@ -52,7 +63,7 @@ class Instance:
 
     @property
     def short_repo(self) -> str:
-        return REPOS[self.repo]
+        return ALL_REPOS[self.repo]
 
 
 def _get(params: dict[str, str | int], tries: int = 6) -> dict:
@@ -68,14 +79,14 @@ def _get(params: dict[str, str | int], tries: int = 6) -> dict:
     raise AssertionError("unreachable")
 
 
-def fetch_repo(dataset: str, repo: str) -> list[dict]:
+def fetch_repo(dataset: str, repo: str, split: str = "test") -> list[dict]:
     rows: list[dict] = []
     while True:
         page = _get(
             {
                 "dataset": dataset,
                 "config": "default",
-                "split": "test",
+                "split": split,
                 "where": f"\"repo\"='{repo}'",
                 "offset": len(rows),
                 "length": 100,
@@ -104,6 +115,22 @@ def download_fresh(out: Path = FRESH) -> int:
     return len(rows)
 
 
+def download_dev6(out: Path = DEV6) -> int:
+    """Phase 6 dev set: every instance of DEV6_REPOS (capped at DEV6_MAX by sha1 order)."""
+    frozen = {r["instance_id"] for r in [*_read(SUBSET), *_read(FRESH)]}
+    rows: list[dict] = []
+    for repo, (_, split) in DEV6_REPOS.items():
+        for r in fetch_repo(SOURCES["full"], repo, split):
+            if r["instance_id"] not in frozen:
+                rows.append({**{k: r[k] for k in FIELDS}, "source": f"full-{split}"})
+    rows.sort(key=lambda r: hashlib.sha1(r["instance_id"].encode()).hexdigest())
+    rows = sorted(rows[:DEV6_MAX], key=lambda r: r["instance_id"])
+    with out.open("w", encoding="utf-8", newline="\n") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    return len(rows)
+
+
 def assign_splits(ids_by_repo: dict[str, list[str]]) -> dict[str, str]:
     """Phase 5 split of SUBSET: exactly ceil(n/3) dev per repo, by sha1 order of the id."""
     out: dict[str, str] = {}
@@ -124,7 +151,12 @@ def _read(path: Path) -> list[dict]:
 
 def load_instances(split: str | None = None) -> list[Instance]:
     """Splits: `dev` / `test` (Phase 5 labels of SUBSET), `tune` (all of SUBSET),
-    `fresh` (FRESH: the clean test set), `all`."""
+    `fresh` (FRESH: the clean test set), `dev6` (Phase 6 dev set), `all` (= tune + fresh)."""
+    if split == "dev6":
+        return [
+            Instance(**{k: r[k] for k in FIELDS}, split="dev6", source=r["source"])
+            for r in _read(DEV6)
+        ]
     rows = _read(SUBSET)
     by_repo: dict[str, list[str]] = {}
     for r in rows:
@@ -143,6 +175,13 @@ def load_instances(split: str | None = None) -> list[Instance]:
 
 
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["dev6"]:
+        print(f"kept {download_dev6()} dev6 instances -> {DEV6}")
+        for repo in DEV6_REPOS:
+            print(repo, sum(i.repo == repo for i in load_instances("dev6")))
+        raise SystemExit
     n = download_fresh()
     print(f"kept {n} fresh instances -> {FRESH}")
     fresh = load_instances("fresh")

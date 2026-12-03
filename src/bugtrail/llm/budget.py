@@ -10,7 +10,7 @@ import os
 import time
 from pathlib import Path
 
-DEFAULT_CAP_EUR = float(os.environ.get("BUGTRAIL_BUDGET_EUR", "0.50"))
+DEFAULT_CAP_EUR = float(os.environ.get("BUGTRAIL_BUDGET_EUR", "1.00"))
 COSTS_LOG = Path("runs/costs.jsonl")
 
 

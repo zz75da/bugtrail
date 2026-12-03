@@ -202,3 +202,17 @@ def test_file_ranking() -> None:
     hits = [Hit("a", "x.py", 0.9), Hit("b", "y.py", 0.5), Hit("c", "y.py", 0.5)]
     assert file_ranking(hits, "max") == [("x.py", 0.9), ("y.py", 0.5)]
     assert file_ranking(hits, "sum3") == [("y.py", 1.0), ("x.py", 0.9)]
+    # wtop3: 0.5 + 0.5/2 = 0.75 < 0.9
+    assert file_ranking(hits, "wtop3") == [("x.py", 0.9), ("y.py", 0.75)]
+
+
+def test_production_only_drops_test_file_helpers(conn: relate.Connection) -> None:
+    from bugtrail.ingest.ast_parser import is_test_file
+
+    # tests/helpers.py holds non-test helpers: returnable before D23, never after
+    plain = make_retriever("bm25", conn, "toyrepo", EMB)
+    prod = make_retriever("bm25", conn, "toyrepo", EMB, production_only=True)
+    q = "make session"  # tests/helpers.py::make_session
+    assert any(is_test_file(h.file) for h in plain.retrieve(q, 50))
+    hits = prod.retrieve(q, 5)
+    assert hits and not any(is_test_file(h.file) for h in hits)

@@ -30,15 +30,23 @@ class Hit:
         return "".join(parts)
 
 
+FILE_MODES = ("max", "sum3", "wtop3")
+WTOP3 = (1.0, 0.5, 0.25)
+
+
 def file_ranking(hits: list[Hit], mode: str = "max") -> list[tuple[str, float]]:
-    """Aggregate function hits into files: `max` score, or `sum3` (sum of the top 3)."""
+    """Aggregate function hits into files: `max` score, `sum3` (sum of the top 3), or `wtop3`
+    (top 3 weighted 1, 1/2, 1/4: several hits count, the best one counts most)."""
     per_file: dict[str, list[float]] = {}
     for h in hits:
         per_file.setdefault(h.file, []).append(h.score)
+    top = {f: sorted(s, reverse=True)[:3] for f, s in per_file.items()}
     if mode == "max":
-        scored = {f: max(s) for f, s in per_file.items()}
+        scored = {f: s[0] for f, s in top.items()}
     elif mode == "sum3":
-        scored = {f: sum(sorted(s, reverse=True)[:3]) for f, s in per_file.items()}
+        scored = {f: sum(s) for f, s in top.items()}
+    elif mode == "wtop3":
+        scored = {f: sum(w * x for w, x in zip(WTOP3, s, strict=False)) for f, s in top.items()}
     else:
         raise ValueError(f"unknown file aggregation {mode!r}")
     return sorted(scored.items(), key=lambda x: (-x[1], x[0]))
