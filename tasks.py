@@ -39,6 +39,51 @@ def ingest(c: Context, repo: str = "tests/fixtures/toyrepo", db: str = "", name:
     c.run(f'python -m bugtrail.ingest "{repo}" --db "{db}" --name "{name}"')
 
 
+REPOS = {
+    "requests": "https://github.com/psf/requests.git",
+    "pytest": "https://github.com/pytest-dev/pytest.git",
+}
+# The committed demo store: psf/requests at a pinned commit, with history and embeddings.
+DEMO_REPO, DEMO_COMMIT = "requests", "3c7baaa0"
+
+
+@task
+def clone(c: Context) -> None:
+    """Clone the benchmark repos into cache/repos (full history: needed for git ingestion)."""
+    from pathlib import Path
+
+    for name, url in REPOS.items():
+        if not Path(f"cache/repos/{name}/.git").exists():
+            c.run(f"git clone {url} cache/repos/{name}")
+
+
+@task(pre=[clone])
+def demo_store(c: Context) -> None:
+    """Rebuild the committed demo store data/bugtrail.rl (requests @ pinned commit)."""
+    c.run(
+        f"python -m bugtrail.ingest cache/repos/{DEMO_REPO} --db data/bugtrail.rl "
+        f"--name {DEMO_REPO} --commit {DEMO_COMMIT} --url https://github.com/psf/requests"
+    )
+
+
+@task(pre=[clone])
+def eval_prepare(c: Context) -> None:
+    """Build one store per SWE-bench instance at its base_commit (cache/stores)."""
+    c.run("python -m bugtrail.eval.stores all")
+
+
+@task
+def tune(c: Context) -> None:
+    """Grid on the dev split; writes data/eval_config.json."""
+    c.run("python -m bugtrail.eval.run_eval tune")
+
+
+@task
+def evaluate(c: Context, split: str = "test") -> None:
+    """Evaluate the 4 retrieval strategies (--llm none, 0 EUR); writes runs/<timestamp>/."""
+    c.run(f"python -m bugtrail.eval.run_eval run --split {split}")
+
+
 @task(pre=[lint, test])
 def check(c: Context) -> None:
     """Everything that must pass before a commit."""

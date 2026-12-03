@@ -1,9 +1,33 @@
 # Progress log
 
 <!-- SUMMARY: rewritten at the end of each autonomous session -->
-## Summary (latest session)
+## Summary (autonomous session, 2–3 Dec 2026)
 
-In progress: Phase 2 follow-ups done; next Phase 3.
+**Done:** Phase 2 follow-ups (a)–(c), Phase 3 (git history + embeddings), Phase 4 (4 retrieval
+strategies + LlamaIndex adapter), Phase 5 (eval harness, results, error analysis). Each phase
+committed and pushed. 99 tests green, ruff clean. 0 € spent.
+
+**Key metrics (test split, n = 15, `--llm none`):** hybrid File Acc@5 0.87 (bm25 0.67,
+vector 0.80); best File MRR 0.65 (hybrid_graph), best Fn Recall@10 0.68 (hybrid). Full table:
+`docs/results.md`; chart `docs/img/results_test.png`. Demo store `data/bugtrail.rl` 2.3 MB.
+
+**What's weak / broken:**
+- Graph expansion does **not** beat plain hybrid: below it on dev for every weight; within
+  noise on test. The README must say this honestly (master prompt rule "measure honestly").
+- n = 15 is too small to rank strategies reliably.
+- One fix (full-text index built from truncated code) was made after looking at test failures:
+  v1 (pre-registered) and v2 are both published (D15).
+- Store compaction needs the `relate` CLI (Python API has none); without it stores are ~4×.
+- Phase 6 not started: it needs Ollama models, which I was not allowed to pull.
+
+**Decisions for you to review:** `docs/decisions.md` D1–D15, especially
+D6 (1,000-commit window, mass-edit filter), D8 (embed production code only, 600 chars),
+D13 (skip vendored dirs incl. `packages/`), D15 (the v1/v2 protocol).
+**Relate feedback drafts** (not sent): `docs/relate_notes.md` → "Feedback to send" (3 items).
+**Study guide:** `private/build_guide.js` updated (Phases 3–5); regenerate the .docx yourself
+(`npm install docx` in a scratch dir was not on the allowed-downloads list).
+**Permissions note:** `relate` isn't on PATH in the VS Code shell, so I called it by full path;
+the `PowerShell(relate *)` rule won't match those calls (see `relate_notes.md`).
 
 ---
 
@@ -129,3 +153,53 @@ then ~tens of ms. Example evidence path:
   from collecting everything.
 - **Explainability for free.** Keeping the argmax contribution per node gives each answer a
   concrete chain (query → test → function → callee) instead of an opaque score.
+
+## Phase 5: eval harness
+
+### Done
+- `data/swebench_subset.jsonl` (committed): 23 SWE-bench Lite instances (requests 6, pytest 17),
+  from the HF datasets-server API, no new dependency (D10). Split 8 dev / 15 test (D11).
+- `eval/gold.py`: gold = changed lines only, mapped to functions at `base_commit` (D12).
+- `eval/stores.py`: one store per `(repo, base_commit)` in `cache/stores/`, history cut there.
+- `eval/metrics.py`: file Acc@1/@5, function Recall@5/@10, MRR; question-type split.
+- `eval/run_eval.py`: `tune` (dev grid → `data/eval_config.json`) and `run` (→
+  `runs/<ts>/metrics.json`, `results.md`, `chart.png`, `instances.jsonl`). LlamaIndex
+  `RetrieverEvaluator` MRR is cross-checked against ours on every query (asserts equality).
+- `llm/budget.py`: BudgetGuard (cap 0.50 €, `runs/costs.jsonl`); total printed after each run.
+- `docs/error_analysis.md` (3 failures), `docs/results.md` (v2) + `docs/results_v1.md`.
+- Demo store `data/bugtrail.rl` committed: requests @ `3c7baaa0`, 2.3 MB, every layer,
+  tested for no personal data (`tests/test_demo_store.py`).
+- New invoke tasks: `clone`, `demo-store`, `eval-prepare`, `tune`, `evaluate`.
+
+### Numbers (test split, n = 15, 0 €)
+| Strategy | File Acc@1 | File Acc@5 | File MRR | Fn Recall@10 | Fn MRR | v1 File MRR |
+|---|---|---|---|---|---|---|
+| bm25 | 0.47 | 0.67 | 0.56 | 0.43 | 0.38 | 0.59 |
+| vector | 0.47 | 0.80 | 0.64 | 0.57 | 0.28 | 0.64 |
+| hybrid | 0.47 | 0.87 | 0.63 | **0.68** | 0.32 | 0.63 |
+| hybrid_graph | 0.47 | 0.87 | **0.65** | 0.61 | **0.37** | 0.68 |
+
+- Hybrid beats each single method on File Acc@5 (0.87 vs 0.67 / 0.80): fusion clearly helps.
+- `hybrid_graph` vs `hybrid`: within noise on test; **below hybrid on dev** for every weight.
+  No gold function in any top 10 was reached through an edge (error analysis). The graph's
+  current value is explanation, not ranking.
+- Explicit-symbol issues (3): bm25 is perfect (1.00 everywhere). Implicit (12): vector/hybrid
+  File Acc@5 0.83 vs bm25 0.58.
+- Store builds: ~20 s per pytest commit once embeddings are cached (first one ~150 s).
+
+### Open questions
+- n = 15 is too small to separate strategies; adding pallets/flask (or more repos) is the
+  cheapest way to tighter conclusions.
+- Graph edges that the failures ask for: hook implementations (`pytest_*` → hookspec), file
+  paths quoted in issues → `File` node seeds, traceback frames → functions. Not built.
+- Long functions dilute BM25 once fully indexed (pytest-6116): chunk-level documents.
+
+### What you learned
+- **Never tune on test, and say so when you peek.** The dev/test split protects the claim; a
+  fix found by looking at test failures is reported as v2 next to the pre-registered v1.
+- **Small benchmarks are noisy.** With 15 queries, one hit is 0.067. Report n, and don't
+  call a 0.02 difference a win.
+- **Error analysis beats tuning.** Three failures revealed an indexing bug (truncation leaking
+  into the index) and two missing edge types; no weight grid would have found them.
+- **Cross-check metrics with an independent implementation.** LlamaIndex's MRR equals ours on
+  every query, so the numbers aren't an artifact of our own code.

@@ -89,3 +89,59 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
 - **Why:** measured: pytest store 75 MB right after the one-transaction load, 18.7 MB after
   clone, same content (counts checked). Matters for the committed demo store (< 50 MB). The
   Python package has no clone/compact call (see `relate_notes.md`).
+
+## Phase 4–5: retrieval and evaluation
+
+### D10. Dataset access: datasets-server JSON API, subset committed
+- **Decision:** fetch SWE-bench Lite rows from `datasets-server.huggingface.co/rows` (stdlib
+  `urllib`), keep `psf/requests` (6) + `pytest-dev/pytest` (17) = 23 instances, commit
+  `data/swebench_subset.jsonl` (instance_id, repo, base_commit, created_at, problem_statement,
+  patch). No `test_patch`, no hints.
+- **Alternatives:** `datasets` / parquet + pyarrow (heavy dependencies for 300 rows).
+- **Why:** zero new dependency; the eval then runs offline and judges see exactly the data used.
+  Flask not added (cut order in the master prompt).
+
+### D11. Split: exactly ⌈n/3⌉ dev per repo, by sha1 order of the instance id
+- **Decision:** dev = 2 requests + 6 pytest = 8; test = 15.
+- **Alternatives:** `hash % 3` per id (gave 5/18: too unbalanced); random with a seed.
+- **Why:** deterministic, stratified by repo, depends only on ids. Tuning only ever reads dev.
+
+### D12. Metric definitions
+- File Acc@k = **all** gold files in the top k (LocAgent/Agentless convention); function
+  Recall@k; MRR at file and function level. Functions compared by `defkey` (`f@12` → `f`).
+- Gold = changed lines only (context lines ignored), test files excluded, functions taken in
+  the `base_commit` version. An instance whose fix touches no existing function (pytest-5227
+  changes a module constant) counts for file metrics only (function metrics: excluded, not 0).
+- Files are aggregated from the top 50 function hits.
+- Question type: `explicit` if the issue text contains a distinctive gold function name
+  (≥ 4 chars, not a generic method), else `implicit`. Used only to split the table.
+- Latency: query embeddings are cached (SQLite), so vector latencies after the first run
+  exclude embedding time; the ONNX model is warmed before timing.
+
+### D13. Vendored directories are not indexed
+- **Decision:** skip `vendor`, `_vendor`, `vendored`, `third_party`, `packages` directories.
+- **Why:** seen on the dev split: old requests ships urllib3/chardet under `requests/packages/`,
+  which filled the top ranks for a timeout issue. It's third-party code: the project's fixes
+  never land there. Decided from dev observations, before any test-split run.
+
+### D14. Graph tuning grid on dev
+- **Decision:** `hybrid_graph` is tuned on dev over file aggregation (`max`/`sum3`) ×
+  alpha (0.1, 0.25, 0.5, 1.0) × combine (`sum` of received score, or only the `max`).
+  The other strategies only pick `max`/`sum3`. Objective: file MRR + function MRR.
+- **Why:** seen on dev: hubs such as `Session.request` collect score from many seeds; the
+  normalized RRF seed scores are compressed (≈ 0.65–1.0), so propagation can dominate. The
+  grid lets dev data decide how much the graph should weigh, instead of guessing.
+  With 8 dev instances, these choices are noisy: reported as such.
+- **Outcome (v1):** best graph variant alpha 0.1 + `max` (the smallest weight in the grid);
+  `sum3` won for every strategy. Every graph variant scored below plain hybrid on dev.
+
+### D15. One fix after looking at test failures, reported transparently
+- **Decision:** `search_text` is built from the *whole* function body (it was built from the
+  1,500-char display copy). Found by the test-split error analysis (2 of 3 failures).
+  Protocol: keep v1 test numbers (`docs/results_v1.md`) as the pre-registered result; rebuild,
+  **re-tune on dev only**, re-run test as v2; publish both, labelled.
+- **Alternatives:** silently re-run (test-set tuning in disguise); don't fix (ship a known
+  indexing bug).
+- **Why:** it's an ingestion bug, not a hyper-parameter: the fix is right regardless of the
+  benchmark. Showing v1 and v2 side by side lets a reader discount the v2 gain for having
+  peeked. The grid was not extended after looking at test.

@@ -1,0 +1,43 @@
+{
+  "file_mode": {
+    "bm25": "max",
+    "vector": "sum3",
+    "hybrid": "sum3",
+    "hybrid_graph": "sum3"
+  },
+  "graph": {
+    "seeds": 30,
+    "hop2_frontier": 20,
+    "calls_out": 0.5,
+    "calls_in": 0.3,
+    "tests": 0.8,
+    "co_changed": 0.4,
+    "decay": 0.5,
+    "alpha": 0.25,
+    "combine": "max"
+  },
+  "dev_scores": {
+    "bm25|max": 0.9223,
+    "bm25|sum3": 0.8991,
+    "vector|max": 0.7324,
+    "vector|sum3": 0.9324,
+    "hybrid|max": 0.9744,
+    "hybrid|sum3": 1.0512,
+    "hybrid_graph|max|0.1|sum": 0.9492,
+    "hybrid_graph|max|0.1|max": 0.9541,
+    "hybrid_graph|max|0.25|sum": 0.8242,
+    "hybrid_graph|max|0.25|max": 0.9375,
+    "hybrid_graph|max|0.5|sum": 0.7721,
+    "hybrid_graph|max|0.5|max": 0.8708,
+    "hybrid_graph|max|1.0|sum": 0.7438,
+    "hybrid_graph|max|1.0|max": 0.8741,
+    "hybrid_graph|sum3|0.1|sum": 0.9608,
+    "hybrid_graph|sum3|0.1|max": 0.9645,
+    "hybrid_graph|sum3|0.25|sum": 0.8525,
+    "hybrid_graph|sum3|0.25|max": 0.9645,
+    "hybrid_graph|sum3|0.5|sum": 0.8213,
+    "hybrid_graph|sum3|0.5|max": 0.8979,
+    "hybrid_graph|sum3|1.0|sum": 0.8079,
+    "hybrid_graph|sum3|1.0|max": 0.9012
+  }
+}

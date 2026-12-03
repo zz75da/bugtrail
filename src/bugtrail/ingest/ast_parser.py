@@ -41,6 +41,13 @@ SKIP_DIRS = {
     ".eggs",
     ".mypy_cache",
     ".pytest_cache",
+    # vendored third-party code: not the project's code, never where its bugs get fixed
+    # (old requests ships urllib3 + chardet under requests/packages/)
+    "vendor",
+    "_vendor",
+    "vendored",
+    "third_party",
+    "packages",
 }
 TEST_DIRS = {"tests", "test", "testing"}
 # Method names too generic to link by name alone: they would connect everything.
@@ -392,7 +399,8 @@ def _extract(
         defkey = f"{prefix}.{node.name}"
         qname = unique(defkey, first_line)
         doc = (ast.get_docstring(node) or "")[:DOC_MAX_CHARS]
-        code = (ast.get_source_segment(source, node) or "")[:CODE_MAX_CHARS]
+        full_code = ast.get_source_segment(source, node) or ""
+        code = full_code[:CODE_MAX_CHARS]  # stored for display; search_text uses full_code
         in_test_class = owner is not None and owner.name.startswith("Test")
         is_test = test_file and (node.name.startswith("test") or in_test_class)
         fn = FunctionInfo(
@@ -411,7 +419,9 @@ def _extract(
             calls=_calls_in(node),
             var_types=_local_types(node),
         )
-        fn.search_text = _search_text(node.name, qname, doc, code)
+        # every identifier of the whole body (deduplicated, so long functions stay compact):
+        # error analysis found the decisive token past the 1,500-char cut in 2 of 3 failures
+        fn.search_text = _search_text(node.name, qname, doc, full_code)
         repo.functions[qname] = fn
         if owner is not None:
             owner.methods.setdefault(node.name, qname)

@@ -41,6 +41,7 @@ class GraphWeights:
     co_changed: float = 0.4  # X changed together with seed in past commits (x min(1, n/3))
     decay: float = 0.5  # second hop multiplier
     alpha: float = 1.0  # global weight of propagated score vs seed score
+    combine: str = "sum"  # "sum" of everything received (PPR-like) or only the "max" (hub-proof)
 
 
 @dataclass
@@ -131,6 +132,7 @@ class GraphExpandRetriever:
         for q, n in nodes.items():
             if n.is_test:
                 continue
-            hits.append(Hit(q, n.file, n.seed + n.received, n.path or [q]))
+            gained = n.received if self.w.combine == "sum" else n.best
+            hits.append(Hit(q, n.file, n.seed + gained, n.path or [q]))
         hits.sort(key=lambda h: (-h.score, h.qname))
         return hits[:k]

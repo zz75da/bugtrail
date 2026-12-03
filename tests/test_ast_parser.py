@@ -275,6 +275,14 @@ def test_duplicate_qnames_get_line_suffix(tmp_path: Path) -> None:
     assert set(parse_repo(tmp_path).functions) == {"m.f", "m.f@5"}
 
 
+def test_search_text_covers_code_past_the_stored_cut(tmp_path: Path) -> None:
+    body = "".join(f"    filler_{i} = {i}\n" for i in range(200))  # well past 1,500 chars
+    (tmp_path / "m.py").write_text(f"def long():\n{body}    builtin_str(method)\n")
+    fn = parse_repo(tmp_path).functions["m.long"]
+    assert "builtin_str" not in fn.code  # display copy is truncated...
+    assert "builtin str" in fn.search_text  # ...but the full-text index sees everything
+
+
 def test_methods_of_duplicate_classes(tmp_path: Path) -> None:
     (tmp_path / "m.py").write_text(
         "try:\n"
