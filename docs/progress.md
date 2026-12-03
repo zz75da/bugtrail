@@ -1,33 +1,45 @@
 # Progress log
 
 <!-- SUMMARY: rewritten at the end of each autonomous session -->
-## Summary (autonomous session, 2–3 Dec 2026)
+## Summary (latest: Phase 5b, 3 Dec 2026)
 
-**Done:** Phase 2 follow-ups (a)–(c), Phase 3 (git history + embeddings), Phase 4 (4 retrieval
-strategies + LlamaIndex adapter), Phase 5 (eval harness, results, error analysis). Each phase
-committed and pushed. 99 tests green, ruff clean. 0 € spent.
+**Done:**
+- Phases 2 follow-ups, 3, 4 and 5 (earlier session).
+- Phase 5b:
+  - issue-mention seeds, `IMPLEMENTS_HOOK` edges and a narrowed vendored rule;
+  - a clean eval on 150 fresh bugs (requests, pytest, flask) with bootstrap CIs, paired tests
+    and a `names_symbol` / `no_symbol` split.
 
-**Key metrics (test split, n = 15, `--llm none`):** hybrid File Acc@5 0.87 (bm25 0.67,
-vector 0.80); best File MRR 0.65 (hybrid_graph), best Fn Recall@10 0.68 (hybrid). Full table:
-`docs/results.md`; chart `docs/img/results_test.png`. Demo store `data/bugtrail.rl` 2.3 MB.
+108 tests green, ruff clean. 0 € spent.
+
+**Clean result (fresh, n = 150):**
+- hybrid_graph File Acc@5 0.74 [0.67, 0.81], File MRR 0.77 [0.71, 0.82], Fn Recall@10 0.55.
+- hybrid: 0.74 / 0.67 / 0.51. bm25: 0.71 / 0.71 / 0.55.
+- Details: `docs/results.md`, chart `docs/img/results_fresh.png`.
+
+**The honest headline: graph edges don't help ranking.**
+- Graph vs the same system without edges: file MRR −0.001 [−0.016, +0.013].
+- The significant +0.10 file MRR over hybrid is mostly a file-aggregation setting (+0.079),
+  plus a borderline effect from mention seeds (+0.023, p = 0.06).
+- `docs/results.md` says this plainly and keeps **explanation** as the graph's role.
 
 **What's weak / broken:**
-- Graph expansion does **not** beat plain hybrid: below it on dev for every weight; within
-  noise on test. The README must say this honestly (master prompt rule "measure honestly").
-- n = 15 is too small to rank strategies reliably.
-- One fix (full-text index built from truncated code) was made after looking at test failures:
-  v1 (pre-registered) and v2 are both published (D15).
-- Store compaction needs the `relate` CLI (Python API has none); without it stores are ~4×.
-- Phase 6 not started: it needs Ollama models, which I was not allowed to pull.
+- Test-file helpers can be returned (7% of hybrid's top-5 file slots). Found on fresh, so not
+  fixed by protocol (D23): first fix next phase.
+- Issues that don't name the code (47%) have Fn Recall@10 of about 0.3 for every strategy.
+- `relate` still isn't found from my PowerShell tool despite the restart; the code falls back
+  to the full path.
+- Phase 6 not started (needs Ollama models, not allowed).
 
-**Decisions for you to review:** `docs/decisions.md` D1–D15, especially
-D6 (1,000-commit window, mass-edit filter), D8 (embed production code only, 600 chars),
-D13 (skip vendored dirs incl. `packages/`), D15 (the v1/v2 protocol).
-**Relate feedback drafts** (not sent): `docs/relate_notes.md` → "Feedback to send" (3 items).
-**Study guide:** `private/build_guide.js` updated (Phases 3–5); regenerate the .docx yourself
-(`npm install docx` in a scratch dir was not on the allowed-downloads list).
-**Permissions note:** `relate` isn't on PATH in the VS Code shell, so I called it by full path;
-the `PowerShell(relate *)` rule won't match those calls (see `relate_notes.md`).
+**Decisions for you to review:**
+- D13 (revised: narrowed), D16–D21 (mentions, ablation, hooks, tune/fresh protocol, using the
+  full SWE-bench set to reach 40+, CIs, question type).
+- D22 (outcome and lesson), D23 (the unfixed bug).
+
+**Relate feedback drafts** (not sent): `docs/relate_notes.md` → "Feedback to send".
+
+**Study guide:** `private/BugTrail_Study_Guide.docx` regenerated, with a Phase 5b section
+(`private/` is git-ignored).
 
 ---
 
@@ -203,3 +215,71 @@ then ~tens of ms. Example evidence path:
   into the index) and two missing edge types; no weight grid would have found them.
 - **Cross-check metrics with an independent implementation.** LlamaIndex's MRR equals ours on
   every query, so the numbers aren't an artifact of our own code.
+
+## Phase 5b: make the graph earn its place
+
+### Done
+- **Mention seeds** (D16, `retrieval/mentions.py`). File paths, dotted modules or symbols,
+  calls and backticked names in the issue are looked up exactly in the graph and added as
+  seeds before propagation. Precision rules: at most 3 functions per symbol, exactly 1 file
+  per path, code-looking identifiers only. The evidence path names the mention.
+  Tests: `test_extract_mentions`, `test_mentions_resolve_to_graph_nodes`,
+  `test_mention_seed_explains_with_file_path`.
+- **`hybrid_mentions` ablation strategy** (D17): mention seeds without edge expansion.
+- **`IMPLEMENTS_HOOK` edges** (D18): plugin function → hookspec of the same name. Fixture
+  `toyapp/hookspec.py` + `toyapp/plugin.py`. Tests: `test_hook_implementation_links_to_spec`,
+  `test_hook_edge_reaches_implementation`, loader count. pytest stores: 183 edges.
+- **D13 narrowed:** `packages/` is skipped only when it vendors urllib3/chardet.
+  Test: `test_vendored_rule_is_narrow`.
+- **Bigger, clean eval** (D19, D20, D21):
+  - 151 fresh bugs (requests 38, pytest 102, flask 11) from Verified, Lite and full SWE-bench;
+    the old 23 are the tune split.
+  - 174 stores built.
+  - Bootstrap CIs, paired differences with W/T/L and an exact sign test.
+  - `names_symbol` / `no_symbol` split; per-source tag.
+- Tuned on the tune split only (62 variants), ran fresh once, plus a diagnostic ablation of
+  file mode vs mentions (`eval/ablate_mode.py`).
+- `docs/results.md` rewritten around the fresh result; the old v2 page is now
+  `docs/results_v2.md`. Demo store rebuilt.
+- Study guide: `private/` confirmed git-ignored; `docx` installed there; Phase 5b section
+  added; `.docx` regenerated.
+
+### Numbers (fresh, n = 150, 0 €)
+| Strategy | File Acc@5 [95% CI] | File MRR [95% CI] | Fn Recall@10 [95% CI] |
+|---|---|---|---|
+| bm25 | 0.71 [0.64, 0.79] | 0.71 [0.65, 0.76] | 0.55 [0.48, 0.62] |
+| hybrid | 0.74 [0.67, 0.81] | 0.67 [0.61, 0.72] | 0.51 [0.44, 0.59] |
+| hybrid_mentions | 0.74 [0.67, 0.81] | 0.77 [0.71, 0.82] | 0.54 [0.47, 0.61] |
+| hybrid_graph | 0.74 [0.67, 0.81] | 0.77 [0.71, 0.82] | 0.55 [0.48, 0.62] |
+
+Paired comparisons:
+- **Edges only** (hybrid_graph vs hybrid_mentions): file MRR −0.001 [−0.016, +0.013].
+- **Graph vs hybrid:** file MRR +0.101, p < 0.001. Of that, the file mode accounts for
+  +0.079 and mentions for +0.023 (p = 0.06).
+- Only 1 of the 1,500 top-10 hits gets its best evidence path from an edge.
+
+Tests: 108 passed. Ruff clean.
+
+### Open questions
+- **Test-file helpers are returnable** (D23): 7% of hybrid's top-5 file slots. This is the
+  first fix for the next phase, on the tune split, with fresh re-run as v2.
+- `no_symbol` issues (47%): Fn Recall@10 is about 0.3 for every strategy. Nothing in static
+  retrieval fixes this; it's the case for the agent.
+- Should hybrid's file mode be `sum3`? It's better on fresh by +0.079, but switching after
+  seeing fresh is peeking. It should be decided on tune with a "prefer the robust option on
+  small margins" rule, then re-run as v2.
+- `relate` still isn't found from my PowerShell tool after your restart (`relate --version`:
+  "not recognized"). The code falls back to the LOCALAPPDATA path, so nothing broke.
+
+### What you learned
+- **Ablate before you celebrate.** hybrid_graph beat hybrid by +0.10 MRR with p < 0.001. Yet
+  the ablation shows the graph's edges contribute ~0 and a file-aggregation setting
+  contributes most. The comparison that answers "does the graph help?" is graph vs the same
+  system without edges, not graph vs the baseline.
+- **Paired tests see what overlapping CIs hide.** Every strategy's file MRR CI is about ±0.06,
+  yet paired differences of +0.08 come out at p < 0.001: per-bug pairing removes the "hard bug"
+  variance.
+- **Small tuning sets pick fragile settings.** `max` vs `sum3` was decided by a small margin
+  on 23 bugs and turned out to be the largest effect on 150.
+- **A graph can still be the product.** Ranking is a text problem when issues name things.
+  The graph's job is to answer the next questions: callers, tests, history, hooks.

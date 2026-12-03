@@ -144,6 +144,12 @@ MATCH (a:Class {qname: row.src}), (b:Class {qname: row.dst})
 MERGE (a)-[:INHERITS]->(b)
 """
 
+Q_HOOKS = """
+UNWIND $rows AS row
+MATCH (a:Function {qname: row.src}), (b:Function {qname: row.dst})
+MERGE (a)-[:IMPLEMENTS_HOOK]->(b)
+"""
+
 Q_NODE_COUNTS = "MATCH (n) UNWIND labels(n) AS label RETURN label, count(*) AS n ORDER BY label"
 Q_REL_COUNTS = "MATCH ()-[r]->() RETURN type(r) AS type, count(*) AS n ORDER BY type"
 
@@ -199,6 +205,7 @@ def load(
         (Q_TESTS, [asdict(e) for e in parsed.tests]),
         (Q_IMPORTS, [{"src": s, "dst": d} for s, d in parsed.imports]),
         (Q_INHERITS, [{"src": s, "dst": d} for s, d in parsed.inherits]),
+        (Q_HOOKS, [{"src": s, "dst": d} for s, d in parsed.hooks]),
     ]
     if history is not None:
         steps += _history_steps(history)

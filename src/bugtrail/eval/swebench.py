@@ -1,7 +1,14 @@
-"""SWE-bench Lite subset: download once, keep the small repos, split dev/test deterministically.
+"""SWE-bench instances for small Python repos: download once, commit, split deterministically.
 
-The subset is committed as `data/swebench_subset.jsonl` so the eval is reproducible offline.
-Fields kept: instance_id, repo, base_commit, created_at, problem_statement, patch.
+Two committed files (offline, reproducible):
+- `data/swebench_subset.jsonl`: the 23 SWE-bench Lite instances used in Phase 5. They have all
+  been looked at (tuning, error analysis), so from Phase 5b on they form the **tune** split.
+  Their Phase 5 dev/test labels are kept (`dev`, `test`) to reproduce `docs/results_v1.md`.
+- `data/swebench_fresh.jsonl`: every other instance of the same repos (+ pallets/flask) from
+  SWE-bench Verified, Lite and the full test set, never looked at before evaluation: the
+  **fresh** split, the clean test set.
+
+Fields kept: instance_id, repo, base_commit, created_at, problem_statement, patch (+ source).
 `test_patch` and hints are dropped on purpose: the query is the problem statement only.
 """
 
@@ -9,17 +16,26 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-DATASET = "princeton-nlp/SWE-bench_Lite"
-ROWS_URL = "https://datasets-server.huggingface.co/rows?dataset={ds}&config=default&split=test&offset={o}&length={n}"
 REPOS = {  # SWE-bench repo -> local clone under cache/repos
     "psf/requests": "requests",
     "pytest-dev/pytest": "pytest",
+    "pallets/flask": "flask",
 }
+# Order matters: an instance is tagged with the first (most curated) dataset that has it.
+SOURCES = {
+    "verified": "princeton-nlp/SWE-bench_Verified",
+    "lite": "princeton-nlp/SWE-bench_Lite",
+    "full": "princeton-nlp/SWE-bench",
+}
+FILTER_URL = "https://datasets-server.huggingface.co/filter?"
 SUBSET = Path("data/swebench_subset.jsonl")
+FRESH = Path("data/swebench_fresh.jsonl")
 FIELDS = ("instance_id", "repo", "base_commit", "created_at", "problem_statement", "patch")
 
 
@@ -32,37 +48,64 @@ class Instance:
     problem_statement: str
     patch: str
     split: str = ""
+    source: str = "lite"
 
     @property
     def short_repo(self) -> str:
         return REPOS[self.repo]
 
 
-def download(repos: dict[str, str] = REPOS, out: Path = SUBSET) -> int:
-    """Fetch every Lite test row (300) and keep those from `repos`. Returns rows kept."""
+def _get(params: dict[str, str | int], tries: int = 6) -> dict:
+    url = FILTER_URL + urllib.parse.urlencode(params)
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as resp:  # noqa: S310 (fixed https)
+                return json.load(resp)
+        except OSError:  # 503s happen: the datasets-server is shared
+            if attempt == tries - 1:
+                raise
+            time.sleep(5 * (attempt + 1))
+    raise AssertionError("unreachable")
+
+
+def fetch_repo(dataset: str, repo: str) -> list[dict]:
     rows: list[dict] = []
-    offset = 0
     while True:
-        url = ROWS_URL.format(ds=DATASET, o=offset, n=100)
-        with urllib.request.urlopen(url, timeout=60) as resp:  # noqa: S310 (fixed https URL)
-            page = json.load(resp)
+        page = _get(
+            {
+                "dataset": dataset,
+                "config": "default",
+                "split": "test",
+                "where": f"\"repo\"='{repo}'",
+                "offset": len(rows),
+                "length": 100,
+            }
+        )
         batch = [r["row"] for r in page["rows"]]
         rows += batch
-        offset += len(batch)
-        if not batch or offset >= page.get("num_rows_total", 0):
-            break
-    kept = [{k: r[k] for k in FIELDS} for r in rows if r["repo"] in repos]
-    kept.sort(key=lambda r: r["instance_id"])
-    out.parent.mkdir(parents=True, exist_ok=True)
+        if not batch or len(rows) >= page.get("num_rows_total", 0):
+            return rows
+
+
+def download_fresh(out: Path = FRESH) -> int:
+    """Every instance of REPOS in Verified/Lite/full SWE-bench that is not in SUBSET."""
+    used = {r["instance_id"] for r in _read(SUBSET)}
+    kept: dict[str, dict] = {}
+    for source, dataset in SOURCES.items():
+        for repo in REPOS:
+            for r in fetch_repo(dataset, repo):
+                iid = r["instance_id"]
+                if iid not in used and iid not in kept:
+                    kept[iid] = {**{k: r[k] for k in FIELDS}, "source": source}
+    rows = sorted(kept.values(), key=lambda r: r["instance_id"])
     with out.open("w", encoding="utf-8", newline="\n") as fh:
-        for r in kept:
+        for r in rows:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-    return len(kept)
+    return len(rows)
 
 
 def assign_splits(ids_by_repo: dict[str, list[str]]) -> dict[str, str]:
-    """Exactly ceil(n/3) dev per repo, chosen by sha1 order of the id: deterministic,
-    stratified, and independent of anything but the ids (no tuning on test, ever)."""
+    """Phase 5 split of SUBSET: exactly ceil(n/3) dev per repo, by sha1 order of the id."""
     out: dict[str, str] = {}
     for ids in ids_by_repo.values():
         ordered = sorted(ids, key=lambda i: hashlib.sha1(i.encode()).hexdigest())
@@ -72,23 +115,38 @@ def assign_splits(ids_by_repo: dict[str, list[str]]) -> dict[str, str]:
     return out
 
 
-def load_instances(path: Path = SUBSET, split: str | None = None) -> list[Instance]:
+def _read(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
     with path.open(encoding="utf-8") as fh:
-        rows = [json.loads(line) for line in fh if line.strip()]
+        return [json.loads(line) for line in fh if line.strip()]
+
+
+def load_instances(split: str | None = None) -> list[Instance]:
+    """Splits: `dev` / `test` (Phase 5 labels of SUBSET), `tune` (all of SUBSET),
+    `fresh` (FRESH: the clean test set), `all`."""
+    rows = _read(SUBSET)
     by_repo: dict[str, list[str]] = {}
     for r in rows:
         by_repo.setdefault(r["repo"], []).append(r["instance_id"])
-    splits = assign_splits(by_repo)
-    out = []
-    for r in rows:
-        inst = Instance(**{k: r[k] for k in FIELDS}, split=splits[r["instance_id"]])
-        if split in (None, "all", inst.split):
-            out.append(inst)
+    old = assign_splits(by_repo)
+    out: list[Instance] = []
+    if split in (None, "all", "tune", "dev", "test"):
+        for r in rows:
+            inst = Instance(**{k: r[k] for k in FIELDS}, split=old[r["instance_id"]])
+            if split in (None, "all", "tune", inst.split):
+                out.append(inst)
+    if split in (None, "all", "fresh"):
+        for r in _read(FRESH):
+            out.append(Instance(**{k: r[k] for k in FIELDS}, split="fresh", source=r["source"]))
     return out
 
 
 if __name__ == "__main__":
-    n = download()
-    print(f"kept {n} instances -> {SUBSET}")
-    for s in ("dev", "test"):
-        print(s, len(load_instances(split=s)))
+    n = download_fresh()
+    print(f"kept {n} fresh instances -> {FRESH}")
+    fresh = load_instances("fresh")
+    for repo in REPOS:
+        sub = [i for i in fresh if i.repo == repo]
+        by_src = {s: sum(i.source == s for i in sub) for s in SOURCES}
+        print(repo, len(sub), by_src)

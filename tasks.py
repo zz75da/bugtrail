@@ -42,6 +42,7 @@ def ingest(c: Context, repo: str = "tests/fixtures/toyrepo", db: str = "", name:
 REPOS = {
     "requests": "https://github.com/psf/requests.git",
     "pytest": "https://github.com/pytest-dev/pytest.git",
+    "flask": "https://github.com/pallets/flask.git",
 }
 # The committed demo store: psf/requests at a pinned commit, with history and embeddings.
 DEMO_REPO, DEMO_COMMIT = "requests", "3c7baaa0"

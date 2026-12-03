@@ -69,13 +69,30 @@ def aggregate(rows: Sequence[dict[str, float | None]]) -> dict[str, float]:
     return out
 
 
-def question_type(problem: str, gold_functions: Sequence[str]) -> str:
-    """`explicit` if the issue names a gold function (a distinctive identifier), else
-    `implicit`: the relation must be inferred. Used only to split the results table."""
+def _distinctive(name: str) -> bool:
+    return len(name) >= 4 and name not in GENERIC_METHODS and not name.startswith("__")
+
+
+def question_type(
+    problem: str, gold_functions: Sequence[str], gold_files: Sequence[str] = ()
+) -> str:
+    """`names_symbol` if the issue names where the fix is: a gold function, its class, or its
+    file (`sessions.py`, `requests/sessions.py`) or module (`requests.sessions`). Otherwise
+    `no_symbol`: the location must be inferred. Used only to split the results table."""
     words = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", problem))
     for q in gold_functions:
-        name = q.rsplit(".", 1)[-1]
-        distinctive = len(name) >= 4 and name not in GENERIC_METHODS and not name.startswith("__")
-        if distinctive and name in words:
-            return "explicit"
-    return "implicit"
+        parts = q.split(".")
+        if _distinctive(parts[-1]) and parts[-1] in words:
+            return "names_symbol"
+        cls = parts[-2] if len(parts) > 1 else ""
+        # the method's class, e.g. `Session`
+        if cls[:1].isupper() and _distinctive(cls) and cls in words:
+            return "names_symbol"
+    for path in gold_files:
+        base = path.rsplit("/", 1)[-1]
+        module = path[:-3].replace("/", ".").removeprefix("src.")
+        if base != "__init__.py" and (re.search(rf"\b{re.escape(base)}\b", problem)):
+            return "names_symbol"
+        if module.count(".") >= 1 and module in problem:
+            return "names_symbol"
+    return "no_symbol"

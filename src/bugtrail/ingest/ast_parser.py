@@ -42,13 +42,14 @@ SKIP_DIRS = {
     ".mypy_cache",
     ".pytest_cache",
     # vendored third-party code: not the project's code, never where its bugs get fixed
-    # (old requests ships urllib3 + chardet under requests/packages/)
     "vendor",
     "_vendor",
-    "vendored",
     "third_party",
-    "packages",
+    "vendored_packages",  # pytest 2.x/3.x shipped pluggy under _pytest/vendored_packages/
 }
+# A `packages/` folder is only vendored if it holds one of these (old requests ships
+# urllib3 + chardet under requests/packages/); any other `packages/` is project code.
+VENDORED_UNDER_PACKAGES = {"urllib3", "chardet"}
 TEST_DIRS = {"tests", "test", "testing"}
 # Method names too generic to link by name alone: they would connect everything.
 GENERIC_METHODS = {
@@ -174,6 +175,7 @@ class ParsedRepo:
     tests: list[TestEdge] = field(default_factory=list)
     imports: list[tuple[str, str]] = field(default_factory=list)  # (file path, file path)
     inherits: list[tuple[str, str]] = field(default_factory=list)  # (class, base class)
+    hooks: list[tuple[str, str]] = field(default_factory=list)  # (implementation, hookspec)
     skipped: list[str] = field(default_factory=list)  # files that failed to parse
 
 
@@ -574,6 +576,28 @@ def _resolve(repo: ParsedRepo) -> None:
     repo.imports = sorted(edges)
 
     _link_tests(repo, r)
+    _link_hooks(repo)
+
+
+HOOKSPEC_MODULES = {"hookspec", "hookspecs"}
+
+
+def _link_hooks(repo: ParsedRepo) -> None:
+    """IMPLEMENTS_HOOK: plugin hooks are called by a plugin manager (pluggy), never directly,
+    so they have no static callers. A function in a `hookspec(s)` module is a hook spec; a
+    production function with the same name in another module implements it."""
+    specs: dict[str, list[str]] = defaultdict(list)
+    for fn in repo.functions.values():
+        if fn.module.rsplit(".", 1)[-1] in HOOKSPEC_MODULES and fn.class_qname is None:
+            specs[fn.name].append(fn.qname)
+    edges = set()
+    for fn in repo.functions.values():
+        if fn.name not in specs or fn.is_test or is_test_file(fn.file):
+            continue
+        for spec in specs[fn.name]:
+            if repo.functions[spec].module != fn.module:
+                edges.add((fn.qname, spec))
+    repo.hooks = sorted(edges)
 
 
 def _link_tests(repo: ParsedRepo, r: _Resolver) -> None:
@@ -616,6 +640,22 @@ def is_indexed_path(rel: str) -> bool:
     return rel.endswith(".py") and not any(p in SKIP_DIRS or p.startswith(".") for p in parts[:-1])
 
 
+def vendored_prefixes(paths: list[str]) -> set[str]:
+    """`x/packages/` folders that contain a vendored urllib3 or chardet."""
+    out: set[str] = set()
+    for p in paths:
+        parts = p.split("/")
+        for i in range(len(parts) - 2):
+            if parts[i] == "packages" and parts[i + 1] in VENDORED_UNDER_PACKAGES:
+                out.add("/".join(parts[: i + 1]) + "/")
+    return out
+
+
+def drop_vendored(paths: list[str]) -> list[str]:
+    prefixes = vendored_prefixes(paths)
+    return [p for p in paths if not any(p.startswith(v) for v in prefixes)]
+
+
 def _normalize_imports(repo: ParsedRepo) -> None:
     """Rewrite absolute imports that only work because a directory is on `sys.path`.
 
@@ -654,7 +694,7 @@ def parse_sources(sources: dict[str, str], root: str = "") -> ParsedRepo:
     """
     repo = ParsedRepo(root=root)
     parsed: list[tuple[FileInfo, ast.Module, str, bool]] = []
-    for rel in sorted(sources):
+    for rel in drop_vendored(sorted(sources)):
         source = sources[rel]
         try:
             with warnings.catch_warnings():

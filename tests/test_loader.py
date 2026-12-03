@@ -101,7 +101,8 @@ def test_cli_rebuilds_store(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     out = capsys.readouterr().out
     assert "Function" in out and "CALLS" in out
     with relate.connect(str(db), read_only=True) as c:
-        assert graph_stats(c)["nodes"]["Function"] == 37
+        assert graph_stats(c)["nodes"]["Function"] == 39
+        assert graph_stats(c)["relationships"]["IMPLEMENTS_HOOK"] == 1
 
 
 # ---- (b) re-ingest replaces the repo's slice

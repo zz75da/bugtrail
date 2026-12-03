@@ -117,6 +117,52 @@ def test_graph_expansion_reaches_callee_and_second_hop(conn: relate.Connection) 
     assert by_q["toyapp.config.parse_ini"].score < by_q["toyapp.config.load_settings"].score
 
 
+def test_extract_mentions() -> None:
+    from bugtrail.retrieval.mentions import extract_mentions
+
+    m = extract_mentions(
+        "In requests/sessions.py `Session.request` calls builtin_str(method); see "
+        "_pytest.pathlib and https://github.com/x/y.py. Also get( and render() are generic."
+    )
+    assert m.paths[0] == "requests/sessions.py"
+    assert "_pytest.pathlib" in m.paths
+    assert {"Session.request", "builtin_str", "_pytest.pathlib"} <= set(m.symbols)
+    assert not any("github" in p for p in m.paths)  # URLs are not file mentions
+    assert "render" not in m.symbols  # plain words, even when called, need to look like code
+
+
+def test_mentions_resolve_to_graph_nodes(conn: relate.Connection) -> None:
+    from bugtrail.retrieval.mentions import resolve_mentions
+
+    hits = resolve_mentions(conn, "toyrepo", "crash in toyapp/config.py when `split_sections` runs")
+    fns = {h.qname for h in hits if h.kind == "function"}
+    files = {h.file for h in hits if h.kind == "file"}
+    assert fns == {"toyapp.config.split_sections"}
+    assert files == {"toyapp/config.py"}
+    # ambiguous mentions are dropped: `__init__.py` names 2 files in the fixture
+    assert resolve_mentions(conn, "toyrepo", "see __init__.py") == []
+
+
+def test_mention_seed_explains_with_file_path(conn: relate.Connection) -> None:
+    r = GraphExpandRetriever(conn, "toyrepo", EMB, GraphWeights(seeds=1, expand=False))
+    hits = r.retrieve("wrong output in toyapp/config.py", 20)
+    via_mention = [h for h in hits if h.evidence_path[1] == "mentions `toyapp/config.py`"]
+    # every config.py function except the single text seed is explained by the mention
+    assert len(via_mention) == 4
+    assert all(h.file == "toyapp/config.py" for h in via_mention)
+    assert via_mention[0].evidence_path[2:4] == ["toyapp/config.py", "CONTAINS"]
+
+
+def test_hook_edge_reaches_implementation(conn: relate.Connection) -> None:
+    # the spec's docstring matches; only IMPLEMENTS_HOOK leads to the plugin implementation
+    r = GraphExpandRetriever(conn, "toyrepo", EMB, GraphWeights(seeds=1))
+    by_q = {h.qname: h for h in r.retrieve("register command line options", 20)}
+    assert by_q["toyapp.plugin.toy_addoption"].evidence_path[-2:] == [
+        "<-IMPLEMENTS_HOOK",
+        "toyapp.plugin.toy_addoption",
+    ]
+
+
 def test_every_strategy_returns_hits_with_paths(conn: relate.Connection) -> None:
     for name in STRATEGIES:
         hits = make_retriever(name, conn, "toyrepo", EMB).retrieve("settings parse", 5)

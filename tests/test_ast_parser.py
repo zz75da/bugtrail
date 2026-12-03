@@ -275,6 +275,27 @@ def test_duplicate_qnames_get_line_suffix(tmp_path: Path) -> None:
     assert set(parse_repo(tmp_path).functions) == {"m.f", "m.f@5"}
 
 
+def test_hook_implementation_links_to_spec(repo: ParsedRepo) -> None:
+    assert repo.hooks == [("toyapp.plugin.toy_addoption", "toyapp.hookspec.toy_addoption")]
+    # no static caller: the hook edge is its only link
+    assert not any(e.dst == "toyapp.plugin.toy_addoption" for e in repo.calls)
+
+
+def test_vendored_rule_is_narrow() -> None:
+    from bugtrail.ingest.ast_parser import drop_vendored, is_indexed_path
+
+    paths = [
+        "requests/packages/urllib3/poolmanager.py",
+        "requests/packages/chardet/__init__.py",
+        "requests/packages/__init__.py",
+        "requests/sessions.py",
+        "myproj/packages/core.py",  # a project's own `packages/`: kept
+        "src/pip/_vendor/rich/text.py",
+    ]
+    kept = [p for p in drop_vendored(paths) if is_indexed_path(p)]
+    assert kept == ["requests/sessions.py", "myproj/packages/core.py"]
+
+
 def test_search_text_covers_code_past_the_stored_cut(tmp_path: Path) -> None:
     body = "".join(f"    filler_{i} = {i}\n" for i in range(200))  # well past 1,500 chars
     (tmp_path / "m.py").write_text(f"def long():\n{body}    builtin_str(method)\n")

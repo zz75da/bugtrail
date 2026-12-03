@@ -108,14 +108,15 @@ def test_instance_metrics_and_aggregate() -> None:
 
 
 def test_question_type() -> None:
-    assert (
-        question_type("iter_content returns str", ["requests.models.Response.iter_content"])
-        == "explicit"
-    )
-    assert (
-        question_type("decoding is wrong", ["requests.models.Response.iter_content"]) == "implicit"
-    )
-    assert question_type("we send it", ["x.Adapter.send"]) == "implicit"  # generic name
+    fn = ["requests.models.Response.iter_content"]
+    assert question_type("iter_content returns str", fn) == "names_symbol"
+    assert question_type("a Response is wrong", fn) == "names_symbol"  # the class
+    assert question_type("decoding is wrong", fn) == "no_symbol"
+    assert question_type("we send it", ["x.Adapter.send"]) == "no_symbol"  # generic name
+    files = ["requests/sessions.py"]
+    assert question_type("In requests/sessions.py the method", [], files) == "names_symbol"
+    assert question_type("see requests.sessions", [], files) == "names_symbol"
+    assert question_type("sessions are slow", [], files) == "no_symbol"
 
 
 def test_splits_are_stratified_and_deterministic() -> None:
@@ -126,12 +127,43 @@ def test_splits_are_stratified_and_deterministic() -> None:
     assert sum(v == "dev" for k, v in s.items() if k.startswith("r2")) == 6
 
 
-def test_committed_subset() -> None:
-    insts = load_instances()
-    assert len(insts) == 23
-    assert {i.split for i in insts} == {"dev", "test"}
-    assert sum(i.split == "dev" for i in insts) == 8
-    assert all(len(i.base_commit) == 40 for i in insts)
+def test_committed_subsets() -> None:
+    tune = load_instances("tune")
+    assert len(tune) == 23
+    assert {i.split for i in tune} == {"dev", "test"}  # Phase 5 labels kept
+    assert sum(i.split == "dev" for i in tune) == 8
+    fresh = load_instances("fresh")
+    assert len(fresh) >= 40
+    # the clean test set never overlaps what was looked at
+    assert not {i.instance_id for i in fresh} & {i.instance_id for i in tune}
+    assert all(len(i.base_commit) == 40 for i in [*tune, *fresh])
+
+
+def test_bootstrap_ci_contains_mean_and_is_deterministic() -> None:
+    from bugtrail.eval.stats import bootstrap_ci
+
+    vals = [0.0, 1.0] * 20
+    m, lo, hi = bootstrap_ci(vals)
+    assert m == 0.5 and lo < 0.5 < hi
+    assert (m, lo, hi) == bootstrap_ci(vals)  # fixed seed
+    assert bootstrap_ci([0.7] * 10) == (0.7, 0.7, 0.7)  # no spread, no interval
+
+
+def test_sign_test_by_hand() -> None:
+    from bugtrail.eval.stats import sign_test_p
+
+    # 5 wins, 0 losses: two-sided p = 2 * (1/2)^5 = 0.0625
+    assert sign_test_p(5, 0) == pytest.approx(0.0625)
+    assert sign_test_p(3, 3) == 1.0
+    assert sign_test_p(0, 0) == 1.0
+
+
+def test_paired_counts() -> None:
+    from bugtrail.eval.stats import paired
+
+    p = paired([0.5, 0.5, 1.0, 0.2], [1.0, 0.5, 0.5, 0.4])
+    assert (p.wins, p.ties, p.losses) == (2, 1, 1)
+    assert p.mean_diff == pytest.approx((0.5 + 0 - 0.5 + 0.2) / 4)
 
 
 def test_budget_guard_refuses_past_cap(tmp_path: Path) -> None:

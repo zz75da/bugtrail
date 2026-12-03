@@ -118,11 +118,107 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
 - Latency: query embeddings are cached (SQLite), so vector latencies after the first run
   exclude embedding time; the ONNX model is warmed before timing.
 
-### D13. Vendored directories are not indexed
-- **Decision:** skip `vendor`, `_vendor`, `vendored`, `third_party`, `packages` directories.
+### D13. Vendored directories are not indexed (narrowed in Phase 5b)
+- **Decision (v1/v2):** skip `vendor`, `_vendor`, `vendored`, `third_party`, `packages` directories.
 - **Why:** seen on the dev split: old requests ships urllib3/chardet under `requests/packages/`,
   which filled the top ranks for a timeout issue. It's third-party code: the project's fixes
   never land there. Decided from dev observations, before any test-split run.
+- **Revision (5b):** the rule was too broad: any project directory called `packages` or
+  `vendored` would vanish from the index. Now: always skip `vendor/`, `_vendor/`,
+  `third_party/`, `vendored_packages/`; skip a `packages/` directory **only** when it holds a
+  known vendored library (`urllib3` or `chardet` directly under it, i.e. `requests/packages/`).
+  Decided from the path list (`drop_vendored`), so it also works on git blobs.
+  Test: `test_vendored_rule_is_narrow` (a project `myproj/packages/core.py` is kept;
+  `requests/packages/{urllib3,chardet,__init__.py}` and `_vendor/` are dropped).
+- **Alternatives:** a hand list of paths per repo (doesn't generalize); read `setup.py` to
+  find what the project ships (fragile on 10-year-old commits).
+
+## Phase 5b: make the graph earn its place
+
+### D16. Issue mentions are exact-lookup seeds, added before propagation
+- **Decision:** extract file paths (`a/b.py`), dotted names (`_pytest.pathlib`,
+  `Session.request`), calls `name(` and backticked identifiers from the issue (URLs removed);
+  look them up **exactly** in the graph (qname equal or ending in `.name`; file path equal or
+  ending in `/path`, or module equal). A function mention seeds that function (weight
+  `mention_fn`), a file mention seeds every function in the file (weight `mention_file`).
+  Seeds are added on top of the hybrid seeds, then the normal propagation runs.
+- **Precision rules:** a symbol matching more than 3 functions is dropped (bare `request`);
+  a path/module must match exactly one file (`__init__.py` won't); bare identifiers count only
+  when they look like code (`snake_case`, `CamelCase`, call or backticks) and aren't generic
+  method names; files with more than 300 functions are not expanded.
+- **Alternatives:** boost BM25 with the mentions (still fuzzy and diluted); ask an LLM to
+  extract locations (paid / Ollama not allowed here, and the point is to test the graph).
+- **Why:** the Phase 5 error analysis found issues that literally name the file or function
+  and still missed it in the top 5: text search spreads weight over every other word. An exact
+  graph lookup is the cheapest high-precision signal, and its evidence path
+  (`query → mentions "x" → file → CONTAINS → fn`) is self-explaining.
+
+### D17. `hybrid_mentions` as an ablation
+- **Decision:** a strategy = `hybrid_graph` with mention seeds but **no** edge expansion.
+- **Why:** separates the two 5b changes. If `hybrid_graph` beats hybrid, the paired comparison
+  against `hybrid_mentions` says whether the edges or just the mention seeds did it.
+
+### D18. `IMPLEMENTS_HOOK` edges for pluggy hooks
+- **Decision:** at parse time, a non-test function whose name equals a top-level function in a
+  hookspec module (`hookspec.py` / `hookspecs.py`) and lives in another module gets
+  `(impl)-[:IMPLEMENTS_HOOK]->(spec)`. Followed both ways in expansion (weight `hooks`=0.5).
+- **Alternatives:** require the `pytest_` prefix (pytest-only); look for `@hookimpl`
+  decorators (most old pytest hooks have none).
+- **Why:** pytest's control flow goes through `config.hook.pytest_xxx(...)`, which static call
+  resolution can't see: the hookspec and the plugin doing the work were disconnected islands.
+  Name equality with a spec is how pluggy itself dispatches, so the edge is exact.
+
+### D19. Evaluation protocol: tune on the old 23, test on fresh bugs
+- **Decision:** the 23 Phase 5 instances (all already looked at) become the **tune** split.
+  The clean test set (**fresh**) is every requests / pytest / flask instance of SWE-bench
+  Verified, Lite and the full SWE-bench test set that isn't in the tune split: 151 instances
+  (requests 38, pytest 102, flask 11; tagged by most curated source: 25 Verified, 3 Lite, 123
+  full). Weights and file aggregation are picked on tune only; fresh is run once.
+- **Alternatives:** Verified + Lite only (28 instances: below the 40 asked for); hand-pick.
+- **Why:** 40+ bugs need the full set. Full-set instances are less curated (some vague issues,
+  some fixes that touch tests or docs mostly), which makes the task harder, not easier: the
+  source tag is kept so the Verified/Lite part can be read separately. Flask is not in tune
+  at all, so its numbers also say something about transfer to an unseen repo.
+- Instances whose gold files are not in the store (fix only in docs, tests or a new file) are
+  skipped and counted, not scored 0.
+
+### D20. Uncertainty: bootstrap CIs and a paired test
+- **Decision:** 95% percentile bootstrap (10,000 resamples, seed 0) on every headline metric;
+  paired comparison on the same bugs: mean difference with its bootstrap CI, wins/ties/losses
+  and an exact two-sided sign test.
+- **Alternatives:** Wilcoxon signed-rank (assumes symmetric differences; MRR differences are
+  lumpy with many ties); t-test (normality: no).
+- **Why:** with n ≈ 15–150, two strategies' CIs overlap almost always; pairing removes the
+  "some bugs are just hard" variance and is the honest way to say "better".
+
+### D21. Question type redefined: `names_symbol` / `no_symbol`
+- **Decision:** `names_symbol` if the issue contains a distinctive gold function name, its
+  class name, the gold file's base name (word-bounded, not `__init__.py`) or its dotted module;
+  else `no_symbol`. Replaces D12's `explicit` / `implicit` (function name only).
+- **Why:** the user asked for this split, and mention seeding uses file and module names too,
+  so the split must count them to show where mentions can and can't help.
+
+### D22. Tuning grid for 5b, and its outcome
+- **Grid (tune split, 23 bugs):** file mode {max, sum3} for every strategy; `hybrid_mentions`
+  × mention_fn {0.5, 1.0} × mention_file {0.1, 0.3}; `hybrid_graph` × the same × alpha
+  {0.1, 0.25, 0.5} × combine {sum, max}. 62 variants. Objective unchanged: file MRR + fn MRR.
+- **Picked:** hybrid `max`; all others `sum3`; mentions 1.0 / 0.3; graph alpha 0.5 + `max`.
+  On tune, the objective was hybrid 1.02, hybrid_mentions 1.05, hybrid_graph 1.12. That was the
+  first time the graph led on tuning data, but these 23 bugs also drove the error analysis.
+- **Fresh outcome (n = 150):** the edges add nothing measurable over mentions only (file MRR
+  −0.001, CI ±0.015); only 1 of 1,500 top-10 hits is explained by an edge. The +0.10 file MRR
+  over hybrid comes mostly from the file mode (+0.079) and a little from mentions (+0.023,
+  p = 0.06): see `docs/results.md`. **Conclusion recorded:** the graph does not help ranking
+  in this setup; its role in BugTrail is explanation and navigation (Phase 6 tools).
+- **Lesson:** a file-mode choice made on 23 bugs by a small margin was the largest single
+  effect on 150. Next time, tie small tuning margins to the simpler, more robust option, or
+  report both.
+
+### D23. Bug found on fresh, not fixed in 5b
+- Non-test functions inside test files (fixtures, helpers) are returnable; 7% of hybrid's top-5
+  file slots. Fixing it now would mean changing the system after seeing the clean set. Logged,
+  to be fixed first in the next phase with the D15 protocol (tune split only, fresh re-run
+  labelled v2).
 
 ### D14. Graph tuning grid on dev
 - **Decision:** `hybrid_graph` is tuned on dev over file aggregation (`max`/`sum3`) ×

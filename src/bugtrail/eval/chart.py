@@ -10,8 +10,14 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-# categorical slots 1-4, fixed order (color follows the strategy, never its rank)
-COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
+# categorical slots in fixed order, keyed by strategy (color follows the entity, never its rank)
+COLORS = {
+    "bm25": "#257de0",
+    "vector": "#f47230",
+    "hybrid": "#00b894",
+    "hybrid_graph": "#f2a600",
+    "hybrid_mentions": "#ee7fac",
+}
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
 METRICS = [
     ("file_acc@1", "File Acc@1"),
@@ -33,7 +39,7 @@ def bar_chart(summary: dict[str, Any], out: Path, subtitle: str) -> None:
             xs,
             vals,
             width - 0.02,
-            color=COLORS[i % len(COLORS)],
+            color=COLORS.get(s, "#666666"),
             label=s,
             edgecolor="white",
             linewidth=1,

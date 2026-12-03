@@ -21,10 +21,11 @@ import relate
 from bugtrail.ingest.embed import Embedder
 from bugtrail.retrieval.base import Hit
 from bugtrail.retrieval.hybrid import HybridRetriever
+from bugtrail.retrieval.mentions import resolve_mentions
 
 Q_NEIGHBORS = """
 UNWIND $qs AS q
-MATCH (a:Function {qname: q})-[r:CALLS|TESTS|CO_CHANGED]-(b:Function)
+MATCH (a:Function {qname: q})-[r:CALLS|TESTS|CO_CHANGED|IMPLEMENTS_HOOK]-(b:Function)
 RETURN q AS src, type(r) AS t, startNode(r) = a AS out,
        coalesce(r.confidence, 1.0) AS conf, coalesce(r.count, 0) AS n,
        b.qname AS dst, b.file AS file, b.is_test AS is_test
@@ -42,6 +43,10 @@ class GraphWeights:
     decay: float = 0.5  # second hop multiplier
     alpha: float = 1.0  # global weight of propagated score vs seed score
     combine: str = "sum"  # "sum" of everything received (PPR-like) or only the "max" (hub-proof)
+    hooks: float = 0.5  # hook implementation <-> its hookspec, both ways
+    mention_fn: float = 1.0  # seed bonus: the issue names this function (`Session.request`)
+    mention_file: float = 0.3  # seed bonus: the issue names this function's file or module
+    expand: bool = True  # False = mention seeds + hybrid only (ablation: no edge traversal)
 
 
 @dataclass
@@ -72,8 +77,10 @@ class GraphExpandRetriever:
         embedder: Embedder,
         weights: GraphWeights | None = None,
     ) -> None:
-        self.conn = conn
+        self.conn, self.repo = conn, repo
         self.w = weights or GraphWeights()
+        if not self.w.expand:
+            self.name = "hybrid_mentions"
         self.hybrid = HybridRetriever(conn, repo, embedder, include_tests=True)
 
     def _edge_weight(self, row: dict, src_is_test: bool) -> float:
@@ -88,6 +95,8 @@ class GraphExpandRetriever:
             return (self.w.calls_out if out else self.w.calls_in) * row["conf"]
         if t == "CO_CHANGED":
             return self.w.co_changed * min(1.0, row["n"] / 3)
+        if t == "IMPLEMENTS_HOOK":
+            return self.w.hooks
         return 0.0
 
     def _spread(self, nodes: dict[str, _Node], senders: dict[str, float], hop_mult: float) -> None:
@@ -110,23 +119,43 @@ class GraphExpandRetriever:
                 label = r["t"] if r["out"] else f"<-{r['t']}"  # `<-`: the edge points to src
                 dst.prop_path = [*src.path, label, r["dst"]]
 
+    def _add_mentions(self, nodes: dict[str, _Node], query: str) -> None:
+        """Seeds from what the issue names explicitly, looked up exactly in the graph."""
+        if self.w.mention_fn <= 0 and self.w.mention_file <= 0:
+            return
+        for m in resolve_mentions(self.conn, self.repo, query):
+            bonus = self.w.mention_fn if m.kind == "function" else self.w.mention_file
+            if bonus <= 0:
+                continue
+            n = nodes.setdefault(m.qname, _Node(m.file, m.is_test))
+            path = (
+                ["query", f"mentions `{m.mention}`", m.qname]
+                if m.kind == "function"
+                else ["query", f"mentions `{m.mention}`", m.file, "CONTAINS", m.qname]
+            )
+            if bonus >= n.seed:  # the mention is the stronger reason: explain with it
+                n.seed_path = path
+            n.seed += bonus
+
     def retrieve(self, query: str, k: int = 10) -> list[Hit]:
         seeds = self.hybrid.search(query, self.w.seeds)
-        if not seeds:
-            return []
-        top = max(r["rrf"] for r in seeds)
         nodes: dict[str, _Node] = {}
+        top = max((r["rrf"] for r in seeds), default=1.0)
         for r in seeds:
             n = _Node(r["file"], bool(r["is_test"]), seed=r["rrf"] / top)
             n.seed_path = ["query", "+".join(r["ranks"]), r["qname"]]
             nodes[r["qname"]] = n
+        self._add_mentions(nodes, query)
+        if not nodes:
+            return []
 
-        self._spread(nodes, {q: n.seed for q, n in nodes.items()}, 1.0)
-        hop1 = sorted(
-            ((q, n.received) for q, n in nodes.items() if n.received > 0 and n.seed == 0),
-            key=lambda x: -x[1],
-        )[: self.w.hop2_frontier]
-        self._spread(nodes, dict(hop1), self.w.decay)
+        if self.w.expand:
+            self._spread(nodes, {q: n.seed for q, n in nodes.items()}, 1.0)
+            hop1 = sorted(
+                ((q, n.received) for q, n in nodes.items() if n.received > 0 and n.seed == 0),
+                key=lambda x: -x[1],
+            )[: self.w.hop2_frontier]
+            self._spread(nodes, dict(hop1), self.w.decay)
 
         hits = []
         for q, n in nodes.items():
