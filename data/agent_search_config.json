@@ -1,0 +1,10 @@
+{
+  "strategy": "hybrid_mentions",
+  "file_mode": "wtop3",
+  "weights": {
+    "mention_fn": 0.5,
+    "mention_file": 0.3,
+    "expand": false
+  },
+  "source": "data/eval_config_p6.json (tuned on dev6, production_only)"
+}

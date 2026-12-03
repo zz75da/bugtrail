@@ -105,4 +105,51 @@ The prompt is iterated on at most 2 rounds on dev6.
 
 ## 4. Frozen configuration
 
-_To be filled from dev6, then committed before the fresh150 run._
+Frozen on 2026-12-03 from dev6 (68 bugs) only, and committed before any fresh150 run.
+Machine-readable copy: `data/phase6_frozen.json` (read by `run_agent_eval report`).
+
+**Static strategies:** `data/eval_config_p6.json` (grid on dev6 with `production_only`).
+File modes: bm25 and vector `sum3`; hybrid, hybrid_mentions, hybrid_graph `wtop3`.
+hybrid_mentions: mention_fn 0.5, mention_file 0.3. hybrid_graph: the same, plus alpha 0.25,
+combine `max`.
+
+**Tool layer (both brains):** `search_code` = hybrid_mentions with the weights above, test
+files filtered out (D27); `data/agent_search_config.json`. Caps: k ≤ 10, code ≤ 40 lines,
+depth ≤ 2, ≤ 8 LLM-chosen lookups, one follow-up round, pool of 15.
+
+**Agent LLM settings:** Ollama, temperature 0, seed 0, `num_ctx` 4096, `num_predict` 200,
+JSON-schema output; prompts in `src/bugtrail/agent/prompts.py` as committed (no prompt
+iteration was needed: the dev6 errors were in the final ranking, not the LLM output).
+qwen3:8b runs with thinking off (D30).
+
+**Final ranking (D31), chosen on dev6 by file MRR + fn MRR:**
+
+| System | combine rule | file mode | dev6 objective |
+|---|---|---|---|
+| deterministic | `anchored` (issue-weighted pool) | `sum3` | 1.096 |
+| agent-qwen3:4b | `anchored` (judge top 3, then issue-weighted pool) | `sum3` | 1.164 |
+| agent-qwen3:8b | `rrf` (judge order fused with pool order) | `sum3` | 0.817 (31 no_symbol bugs) |
+
+The 8b pick follows the same procedure (best objective per system). Note for H3: on dev6
+`anchored` gave the 8b a higher fn Recall@10 (0.38 vs 0.36) but a lower objective (0.795);
+the procedure is kept, not the metric-specific best. For reference, agent-4b on the same 31
+bugs: objective 0.773, fn R@10 0.31.
+
+**Hypotheses (unchanged from §2):** H1 and H2 primary, Holm over the two, α = 0.05,
+two-sided exact sign test (ties dropped) plus a bootstrap CI of the mean paired difference.
+H3 secondary. H4 = file-mode ablation for the deterministic loop (`max`, `sum3` vs `wtop3`,
+same traces).
+
+**Run order on fresh150 (one run each, no changes after):**
+1. `run_eval run --split fresh --config data/eval_config_p6.json` (static strategies);
+2. `run_agent_eval run --split fresh --brains det,qwen3:4b --out runs/p6-fresh`;
+3. `run_agent_eval run --split fresh --brains qwen3:8b --qtype no_symbol --out runs/p6-fresh-8b`
+   (cut first if Dec 4 is at risk);
+4. `run_agent_eval report --runs runs/p6-fresh runs/p6-fresh-8b --frozen data/phase6_frozen.json`.
+
+**dev6 reference numbers** (not evidence for the hypotheses):
+
+| System (dev6, 68 bugs) | file_acc@5 | file MRR | fn R@10 | fn MRR |
+|---|---|---|---|---|
+| deterministic, anchored/sum3 | 0.68 | 0.68 | 0.45 | 0.42 |
+| agent-qwen3:4b, anchored/sum3 | 0.68 | 0.72 | 0.45 | 0.45 |

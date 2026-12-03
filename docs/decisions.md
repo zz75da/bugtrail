@@ -241,3 +241,73 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
 - **Why:** it's an ingestion bug, not a hyper-parameter: the fix is right regardless of the
   benchmark. Showing v1 and v2 side by side lets a reader discount the v2 gain for having
   peeked. The grid was not extended after looking at test.
+
+## Phase 6: MCP tools, deterministic loop, LLM agent
+
+### D24. Dev set `dev6` from SWE-bench's dev/train splits
+- **Decision:** 68 bugs: marshmallow (9) and astroid (31) from SWE-bench `dev`, fastapi (28)
+  from SWE-bench `train` (cap 80, by sha1 order). All Phase 6 choices are made on it; the old
+  23 (tune) are a secondary check; the 150 fresh bugs are never used for a choice.
+- **Alternatives:** more requests/pytest/flask bugs (none left: the test split's are all in
+  tune or fresh); bigger repos from the test split (django, sympy: too slow to index 60 times).
+- **Why:** same kind of task (issue → fix location), small Python repos, disjoint from the 150.
+  Train-split issues are less curated: noisier, so choices made on them are conservative.
+
+### D25. The deterministic loop is the agent graph with rule-based decisions
+- **Decision:** one LangGraph `StateGraph` (search → analyze → lookup → pool → judge →
+  optional follow-up). The deterministic loop fills the two decision nodes with rules (symbols
+  = names quoted in the issue, verdict = fused retrieval order); the LLM agent fills them with
+  a model. Same tools, same MCP server, same pool.
+- **Why:** the comparison then measures exactly what the model adds. (The Phase 6 brief's
+  "Task 3 deterministic loop" text did not reach me; this is my reading of it.)
+
+### D26. The LLM's job is small and its outputs tiny
+- **Decision:** two calls per bug: (1) issue → ≤ 6 symbols + ≤ 6 search phrases, (2) rank
+  ≤ 15 candidates shown with signature, doc, first lines, callers and tests, by number;
+  optionally one follow-up query. JSON-schema output, temperature 0, `num_ctx` 4096,
+  `num_predict` 200. Unknown or invalid indices are dropped; an empty answer falls back to
+  the retrieval order.
+- **Why:** the laptop GPU (GTX 1650 Ti, 4 GB) runs qwen3:4b at ~5 output tokens/s; 8k context
+  pushed it half onto the CPU (3 tok/s) and free-form JSON ran to the token cap. With these
+  limits one bug takes ~40 s with qwen3:4b. The model never writes Cypher.
+
+### D27. D23 implemented as a query-time filter (`production_only`)
+- **Decision:** hits in test files are dropped at query time (wrapper around any strategy),
+  not at ingestion. The tool layer always uses it.
+- **Why:** the 242 existing stores stay valid; dev6 measures the fix by running with and
+  without the flag.
+
+### D28. MCP server loads the embedding model before serving
+- Found while testing: on stdio, stdout is the protocol channel. The ONNX model loaded lazily
+  inside the first uncached query and the client hung (cached queries worked, so the
+  deterministic loop passed and the LLM agent's new keywords did not). The server now loads
+  the model at start-up with stdout redirected to stderr. Start-up ≈ 7 s per store.
+
+### D29. Final ranking and file modes chosen offline on dev6
+- **Decision:** the agent's final function order is either `llm_first` (the judge's picks,
+  then the pool) or `rrf` (fusion of judge order and pool order); files come from
+  `max`, `sum3` or `wtop3` (top 3 weighted 1, ½, ¼) over 1/rank function scores. All six
+  combinations are scored from the same dev6 traces; the best (file MRR + fn MRR) per system
+  is frozen.
+
+### D30. qwen3:8b runs with thinking off
+- **Measured** on one dev6 bug: thinking off 107 s (85 output tokens); thinking on 922 s
+  (2,163 output tokens). 71 bugs with thinking on ≈ 18 h: impossible inside the Dec 4
+  timebox. The master prompt's "think on" is dropped; the 8b row is labelled "think off".
+
+### D31. `anchored` final ranking (dev6 error analysis, before the 150)
+- **Found on dev6:** with no judge promotion, the agent's own pool scores below the
+  deterministic loop (file MRR + fn MRR 1.00 vs 1.07): up to 6 LLM keyword searches each
+  add a list to the RRF and outvote the issue-text search. The judge wins this back (1.15),
+  but on several bugs it pushes plausible wrong functions (`NodeNG.__init__`, fastapi
+  `docs_src` tutorials) above the right file.
+- **Decision:** new combine rule `anchored`: the judge's top 3 picks, then the pool
+  re-fused with the issue-text list weighted 2. Without an LLM (deterministic loop) it is
+  just the weighted pool. Computed from the same traces, so the judge sees the same
+  candidates and no re-run was needed.
+- **Alternatives:** `llm_first` (all judge picks first), `rrf`, judge top K for K = 1, 2, 5,
+  10, and issue weight 1, 3, 5: within ±0.01 of each other above K = 2; weight 2 is the
+  smallest one that recovers the deterministic pool.
+- **dev6 (68 bugs), file MRR + fn MRR:** agent-4b 1.149 → 1.164, deterministic 1.071 →
+  1.096; both choose `anchored` + `sum3`. Small gains on 68 bugs, so likely partly noise;
+  the fresh150 run is the real test.

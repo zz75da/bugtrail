@@ -8,8 +8,8 @@ python -m bugtrail.eval.run_agent_eval report --runs runs/p6-fresh --frozen data
 - One MCP server per bug, on that bug's base_commit store; every brain uses the same tools.
 - Every trace goes to <out>/traces.jsonl (resumable: done (bug, brain) pairs are skipped)
   and to runs/agent_traces.jsonl.
-- Scoring is offline from the traces: the combine rule (llm_first / rrf) and the file mode
-  (max / sum3 / wtop3) are chosen on dev6 without extra LLM calls.
+- Scoring is offline from the traces: the combine rule (llm_first / rrf / anchored) and
+  the file mode (max / sum3 / wtop3) are chosen on dev6 without extra LLM calls.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from bugtrail.agent.graph import (
 from bugtrail.eval.gold import gold_for
 from bugtrail.eval.metrics import aggregate, instance_metrics, question_type
 from bugtrail.eval.run_eval import TABLE_COLS
-from bugtrail.eval.stats import bootstrap_ci, paired
+from bugtrail.eval.stats import bootstrap_ci, holm, paired
 from bugtrail.eval.stores import repo_dir, store_path
 from bugtrail.eval.swebench import Instance, load_instances
 from bugtrail.llm.budget import BudgetGuard
@@ -166,7 +166,7 @@ def score(row: dict[str, Any], rule: str, mode: str) -> dict[str, Any]:
 def all_scores(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for r in rows:
-        rules = ("llm_first",) if r["brain"] == "deterministic" else COMBINE_RULES
+        rules = ("llm_first", "anchored") if r["brain"] == "deterministic" else COMBINE_RULES
         for rule in rules:
             for mode in FILE_MODES:
                 out.append(score(r, rule, mode))
@@ -229,9 +229,11 @@ def report(rows: list[dict[str, Any]], frozen: dict[str, Any]) -> str:
             )
     lines += [
         "",
-        "| Hypothesis | comparison | scope | metric | n | diff [95% CI] | W/T/L | sign p |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Hypothesis | comparison | scope | metric | n | diff [95% CI] | W/T/L | sign p "
+        "| Holm p (primary) |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
+    results: dict[str, Any] = {}
     for h in frozen["hypotheses"]:
         a, b_, scope, metric = h["baseline"], h["system"], h["scope"], h["metric"]
         ids = [
@@ -242,16 +244,62 @@ def report(rows: list[dict[str, Any]], frozen: dict[str, Any]) -> str:
             and (scope == "all" or by[(i, a)]["qtype"] == scope)
             and by[(i, a)][metric] is not None
         ]
-        if not ids:
-            lines.append(f"| {h['id']} | {b_} vs {a} | {scope} | {metric} | 0 | not run | | |")
+        if ids:
+            results[h["id"]] = paired(
+                [by[(i, a)][metric] for i in ids], [by[(i, b_)][metric] for i in ids]
+            )
+    primary = [h["id"] for h in frozen["hypotheses"] if h.get("primary") and h["id"] in results]
+    adj = dict(zip(primary, holm([results[i].p_sign for i in primary]), strict=True))
+    for h in frozen["hypotheses"]:
+        a, b_, scope, metric = h["baseline"], h["system"], h["scope"], h["metric"]
+        p = results.get(h["id"])
+        if p is None:
+            lines.append(f"| {h['id']} | {b_} vs {a} | {scope} | {metric} | 0 | not run | | | |")
             continue
-        p = paired([by[(i, a)][metric] for i in ids], [by[(i, b_)][metric] for i in ids])
+        holm_p = f"{adj[h['id']]:.4f}" if h["id"] in adj else ""
         lines.append(
             f"| {h['id']} | {b_} vs {a} | {scope} | {metric} | {p.n} | "
             f"{p.mean_diff:+.3f} [{p.lo:+.3f}, {p.hi:+.3f}] | "
+            f"{p.wins}/{p.ties}/{p.losses} | {p.p_sign:.4f} | {holm_p} |"
+        )
+    lines += ablation(rows, frozen.get("ablation"))
+    return "\n".join(lines) + "\n"
+
+
+def ablation(rows: list[dict[str, Any]], spec: dict[str, Any] | None) -> list[str]:
+    """File-mode ablation for one brain: each mode's file metrics, and each mode paired
+    against `spec["system"]` (the weighted top-3) on file MRR."""
+    if not spec:
+        return []
+    mine = [r for r in rows if r["brain"] == spec["brain"]]
+    if not mine:
+        return ["", f"Ablation: no traces for {spec['brain']}."]
+    rule = spec.get("rule", "llm_first")
+    per = {m: [score(r, rule, m) for r in mine] for m in FILE_MODES}
+    ref = spec["system"]
+    out = [
+        "",
+        f"**Ablation ({spec['id']}): file mode, {spec['brain']}, n = {len(mine)}**",
+        "",
+        f"| File mode | file_acc@1 | file_acc@5 | file_mrr | file_mrr: {ref} minus this [95% CI] "
+        "| W/T/L | sign p |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for m in FILE_MODES:
+        s = per[m]
+        row = (
+            f"| {m} | {mean(x['file_acc@1'] for x in s):.3f} | "
+            f"{mean(x['file_acc@5'] for x in s):.3f} | {mean(x['file_mrr'] for x in s):.3f} |"
+        )
+        if m == ref:
+            out.append(row + " (reference) | | |")
+            continue
+        p = paired([x["file_mrr"] for x in s], [x["file_mrr"] for x in per[ref]])
+        out.append(
+            row + f" {p.mean_diff:+.3f} [{p.lo:+.3f}, {p.hi:+.3f}] | "
             f"{p.wins}/{p.ties}/{p.losses} | {p.p_sign:.4f} |"
         )
-    return "\n".join(lines) + "\n"
+    return out
 
 
 def main(argv: list[str] | None = None) -> None:

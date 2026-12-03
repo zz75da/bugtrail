@@ -166,6 +166,14 @@ def test_paired_counts() -> None:
     assert p.mean_diff == pytest.approx((0.5 + 0 - 0.5 + 0.2) / 4)
 
 
+def test_holm_by_hand() -> None:
+    from bugtrail.eval.stats import holm
+
+    # sorted: 0.01*3 = 0.03, 0.02*2 = 0.04, 0.04*1 = 0.04 (monotone), input order kept
+    assert holm([0.04, 0.01, 0.02]) == pytest.approx([0.04, 0.03, 0.04])
+    assert holm([0.6, 0.6]) == pytest.approx([1.0, 1.0])
+
+
 def test_budget_guard_refuses_past_cap(tmp_path: Path) -> None:
     g = BudgetGuard(cap_eur=0.10, log=tmp_path / "costs.jsonl")
     assert g.spent() == 0.0

@@ -348,13 +348,27 @@ class Agent:
 
 
 # ---------------------------------------------------------------- final ranking
-COMBINE_RULES = ("llm_first", "rrf")
+COMBINE_RULES = ("llm_first", "rrf", "anchored")
+ANCHOR_TOP = 3  # `anchored`: judge picks promoted
+ISSUE_WEIGHT = 2.0  # `anchored`: weight of the issue-text search list in the re-fused pool
 
 
-def final_functions(trace: dict[str, Any], rule: str = "llm_first") -> list[tuple[str, str]]:
+def anchored_pool(lists: dict[str, list[dict[str, Any]]]) -> list[str]:
+    """Pool re-fused with the issue-text list counted `ISSUE_WEIGHT` times (D31): the extra
+    LLM keyword lists add recall but should not outvote the issue itself."""
+    score: dict[str, float] = {}
+    for name in sorted(lists):
+        w = ISSUE_WEIGHT if name == "issue" else 1.0
+        for rank, h in enumerate(lists[name], 1):
+            score[h["qname"]] = score.get(h["qname"], 0.0) + w / (RRF_K + rank)
+    return sorted(score, key=lambda q: (-score[q], q))
+
+
+def final_functions(trace: dict[str, Any], rule: str = "anchored") -> list[tuple[str, str]]:
     """Ranked (qname, file) from a trace. `llm_first`: the judge's picks, then the rest of
     the pool in fused order. `rrf`: RRF of the judge's order and the pool order (an LLM pick
-    moves up without discarding the retrieval evidence)."""
+    moves up without discarding the retrieval evidence). `anchored`: the judge's top
+    `ANCHOR_TOP` picks (none when no LLM was called), then the issue-weighted pool."""
     files = {}
     for lst in trace.get("lists", {}).values():
         for h in lst:
@@ -363,6 +377,9 @@ def final_functions(trace: dict[str, Any], rule: str = "llm_first") -> list[tupl
     llm = [q for q in trace.get("llm_ranking", []) if q in files]
     if rule == "llm_first":
         order = list(dict.fromkeys([*llm, *pool]))
+    elif rule == "anchored":
+        picks = llm[:ANCHOR_TOP] if trace.get("llm_calls", 0) else []
+        order = list(dict.fromkeys([*picks, *anchored_pool(trace.get("lists", {}))]))
     elif rule == "rrf":
         score: dict[str, float] = {}
         for lst in (pool, llm):

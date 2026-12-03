@@ -102,6 +102,26 @@ def test_final_functions_rules() -> None:
     assert final_functions({**trace, "llm_ranking": []}, "rrf")[0] == ("a", "a.py")
 
 
+def test_anchored_rule_weights_issue_list_and_caps_judge() -> None:
+    h = lambda q: {"qname": q, "file": f"{q}.py"}  # noqa: E731
+    trace = {
+        # x is 1st and 2nd in two keyword lists; i is 1st in the issue list (weight 2): i wins
+        "lists": {
+            "issue": [h("i"), h("j")],
+            "query:k1": [h("x")],
+            "query:k2": [h("y"), h("x")],
+        },
+        "pool_order": ["x", "i", "y", "j"],
+        "llm_ranking": ["z", "j", "y", "x"],
+        "llm_calls": 2,
+    }
+    # judge top 3 (z is unknown, dropped first), then the issue-weighted pool
+    assert [q for q, _ in final_functions(trace, "anchored")] == ["j", "y", "x", "i"]
+    # no LLM call (deterministic loop): no promoted picks, just the weighted pool
+    det = {**trace, "llm_calls": 0}
+    assert [q for q, _ in final_functions(det, "anchored")][0] == "i"
+
+
 def test_agent_through_mcp_server(db: Path) -> None:
     async def go() -> dict[str, Any]:
         async with mcp_tools(db, hash_embedder=True) as tools:

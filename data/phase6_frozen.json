@@ -1,0 +1,20 @@
+{
+  "frozen_on": "2026-12-03",
+  "chosen_on": "dev6 (data/swebench_dev6.jsonl, 68 bugs); never on fresh150",
+  "static_config": "data/eval_config_p6.json",
+  "search_config": "data/agent_search_config.json",
+  "llm": {"provider": "ollama", "temperature": 0, "seed": 0, "num_ctx": 4096, "num_predict": 200, "think": false},
+  "agent_choice": {
+    "deterministic": {"rule": "anchored", "file_mode": "sum3"},
+    "agent-qwen3:4b": {"rule": "anchored", "file_mode": "sum3"},
+    "agent-qwen3:8b": {"rule": "rrf", "file_mode": "sum3"}
+  },
+  "hypotheses": [
+    {"id": "H1", "primary": true, "baseline": "deterministic", "system": "agent-qwen3:4b", "scope": "all", "metric": "file_mrr"},
+    {"id": "H2", "primary": true, "baseline": "deterministic", "system": "agent-qwen3:4b", "scope": "no_symbol", "metric": "fn_recall@10"},
+    {"id": "H3", "baseline": "agent-qwen3:4b", "system": "agent-qwen3:8b", "scope": "no_symbol", "metric": "fn_recall@10"}
+  ],
+  "ablation": {"id": "H4", "brain": "deterministic", "rule": "anchored", "system": "wtop3"},
+  "alpha": 0.05,
+  "correction": "Holm over primary hypotheses (H1, H2); two-sided exact sign test, ties dropped"
+}

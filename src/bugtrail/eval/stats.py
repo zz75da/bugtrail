@@ -73,3 +73,15 @@ def paired(a: Sequence[float], b: Sequence[float], eps: float = 1e-9) -> Paired:
     return Paired(
         len(diffs), m, lo, hi, wins, len(diffs) - wins - losses, losses, sign_test_p(wins, losses)
     )
+
+
+def holm(pvalues: Sequence[float]) -> list[float]:
+    """Holm step-down adjusted p-values (same order as the input)."""
+    m = len(pvalues)
+    order = sorted(range(m), key=lambda i: pvalues[i])
+    adjusted = [0.0] * m
+    running = 0.0
+    for rank, i in enumerate(order):
+        running = max(running, min(1.0, (m - rank) * pvalues[i]))
+        adjusted[i] = running
+    return adjusted
