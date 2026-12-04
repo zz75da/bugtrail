@@ -494,3 +494,36 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
 - **Graph readability.** The next_hop drawer sits beside the graph instead of over it, and
   the graph refits. Crowded rows get diagonal labels. Hovering a node shows its full name.
   Hop results are added to the graph only on request, so the evidence path stays readable.
+
+### D43. Past-fix memory: evidence panel only (pre-registered null), cut at the issue date
+
+- **What.**
+  - Commit messages get FULLTEXT and VECTOR indexes in Relate.
+  - `#N` refs are parsed from the text only, with no API calls.
+  - "Similar past fixes" (issue → similar commit → MODIFIED → function) appears in the
+    triage text, JSON, bot comment and browser.
+- **Measured once, as ranking seeds, on the frozen 150**
+  ([past_fix_memory_results.md](past_fix_memory_results.md)):
+  - file MRR +0.006 [−0.008, +0.022], Holm p = 0.58;
+  - the covered subgroup (134) shows the same.
+  - Positive but not significant: by the pre-registered rule, the seeds stay off
+    (`GraphWeights.past_fix = 0`), and the panel is evidence only.
+  - The dev choice was fragile (§7.5), and the frozen run agrees.
+- **Cut at the issue date.** "Past" means older than the issue whenever its date is known
+  (GitHub `created_at`, benchmark `created_at`).
+  - Without the cut, an old issue triaged on today's graph sees its own fix: #2193's top
+    "past fix" was the fix commit.
+  - The eval stores need no cut: they stop at the bug's base commit.
+- **Bot comment.** It writes `#​N` (with a zero-width space), so posting never
+  cross-references old issues.
+- **Demo examples.** 1768 (search finds it), 2153 (search misses; the panel points at the
+  function the fix changed), 6643 (honest miss), then the tuning-set demo.
+- **`uvx` from any folder.**
+  - The demo store ships inside the wheel (hatch `force-include`, no second copy in git).
+  - Outside a clone, the default store falls back to it, with a note on stderr.
+  - Caches go to a per-user folder, so nothing is written into the folder you run from.
+- **Headline metric.** "At least one fixed file in the top 5: 90% [85, 95]" leads, and the
+  strict "all fixed files in the top 5: 75% [67, 81]" sits next to it with both
+  definitions. Both are computed from the frozen run; nothing was re-tuned. 40 of the 150
+  fixes touch several files.
+- **This was the last experiment.** No more ranking work or new metrics.

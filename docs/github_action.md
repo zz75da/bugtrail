@@ -8,6 +8,9 @@ history) into a Relate graph and comments with:
   traceback frame, graph edge);
 - **Tests to run**, as a ready `pytest` command;
 - **Files that usually change with them** (git co-change);
+- **Similar past fixes**: past commits whose message is most like the issue, and the
+  functions they changed. `#N` in commit subjects is neutralised so the bot never
+  cross-references old issues;
 - recent commits on the suspects and a Mermaid evidence graph (collapsed).
 
 It is a starting point for a maintainer, not a diagnosis. It costs 0 €: no LLM, no API

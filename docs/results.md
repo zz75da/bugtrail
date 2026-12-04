@@ -40,6 +40,19 @@ significantly worse (−0.106, p = 0.003). They beat the "test file named after 
 file" heuristic by +0.24. Test level (n = 61, secondary): same picture. Tests in
 `bugtrail triage` stay graph-based for their explanation, not their accuracy.
 
+## Phase 7 (4 Dec 2026): past-fix memory on the same 150, the last experiment
+
+Full report: [past_fix_memory_results.md](past_fix_memory_results.md). Similar past commits
+(FULLTEXT + VECTOR over commit messages, then MODIFIED) were added as seeds to the frozen
+`hybrid_mentions`.
+
+- Result on file MRR: **+0.006 [−0.008, +0.022]**, Holm p = 0.58, not significant.
+  Pre-issue-history subgroup (134): +0.006 [−0.010, +0.023].
+- So past fixes are an evidence panel only. Coverage upper bound: for 58 of 150 bugs, one
+  of the 5 most similar past commits modified a gold function.
+- Secondary line from the frozen outputs (nothing re-run): **at least one fixed file in
+  top 5: 0.90 [0.85, 0.95]**, next to the strict all-fixed-files metric, 0.75 [0.67, 0.81].
+
 ![results](img/results_fresh.png)
 
 ## Bottom line
@@ -66,8 +79,10 @@ file" heuristic by +0.24. Test level (n = 61, secondary): same picture. Tests in
    - The graph answers the follow-up questions a developer asks after the ranking: who calls
      this, which tests cover it, what changed with it recently, which plugin implements this
      hook. That's the main graph story going into Phase 6 (MCP tools and the agent).
-4. Fused retrieval is solid: the right file is in the top 5 for **74%** of fresh bugs
-   [67%, 81%]. Most of the remaining gap is in issues that don't name the code (below).
+4. Fused retrieval is solid: **all** fixed files are in the top 5 for **74%** of fresh bugs
+   [67%, 81%] (`file_acc@5`, strict: 40 of the 150 fixes touch several files). In the
+   frozen Phase 6 run, at least one fixed file is in the top 5 for 90% [85%, 95%]. Most of
+   the remaining gap is in issues that don't name the code (below).
 
 ## Main table (fresh split, n = 150)
 

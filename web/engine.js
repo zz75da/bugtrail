@@ -879,7 +879,7 @@ export function renderMarkdown(r) {
     out.push("", "<details><summary>Similar past fixes</summary>", "");
     out.push("_Past commits with the most similar message, and what they changed._", "");
     for (const c of r.past_fixes) {
-      const fns = c.modified.map((q) => `\`${md(short(q))}\``).join(", ") || "_no function_";
+      const fns = [...new Set(c.modified.map(short))].map((n) => `\`${md(n)}\``).join(", ") || "_no function_";
       out.push(`- \`${c.sha}\` ${c.date} ${mdRef(c.subject)} → ${fns}`);
     }
     out.push("", "</details>");

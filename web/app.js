@@ -359,8 +359,11 @@ function renderPastFixes(r) {
         rest = rest.slice(i + m[0].length);
       }
       subject.push(rest);
-      const fns = c.modified.map((q) =>
-        el("span", { class: `tag k-function fn-link${fix.has(q) ? " is-fix" : ""}`, "data-kind": "fn", title: q + (fix.has(q) ? " (changed by the real fix)" : ""), role: "button", tabindex: "0", onclick: () => openDrawer(q), onkeydown: (e) => e.key === "Enter" && openDrawer(q) }, short(q)),
+      // one chip per short name: `f`, `f@910`, `f@914` are nested defs of one method
+      const groups = new Map();
+      for (const q of c.modified) groups.set(short(q), [...(groups.get(short(q)) || []), q]);
+      const fns = [...groups.values()].map((qs) => [qs[0], qs.some((x) => fix.has(x))]).map(([q, isFix]) =>
+        el("span", { class: `tag k-function fn-link${isFix ? " is-fix" : ""}`, "data-kind": "fn", title: q + (isFix ? " (changed by the real fix)" : ""), role: "button", tabindex: "0", onclick: () => openDrawer(q), onkeydown: (e) => e.key === "Enter" && openDrawer(q) }, short(q)),
       );
       const more = c.modified_total > c.modified.length ? [el("span", { class: "muted small" }, `+${c.modified_total - c.modified.length}`)] : [];
       return el(

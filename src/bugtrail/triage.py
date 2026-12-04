@@ -219,6 +219,11 @@ def _short(qname: str) -> str:
     return parts[-1]
 
 
+def _shorts(qnames: list[str]) -> list[str]:
+    """Short names, each once (`f`, `f@910` and `f@914` are nested defs of one method)."""
+    return list(dict.fromkeys(_short(q) for q in qnames))
+
+
 def why(path: list[str]) -> str:
     """One templated sentence from an evidence path (no LLM)."""
     if not path or len(path) < 3:
@@ -806,7 +811,7 @@ def render_text(r: dict[str, Any]) -> str:
             out.append(f"  {c['sha']} {c['date']} {c['subject']}" + (f"  [{refs}]" if refs else ""))
             if c["modified"]:
                 more = c["modified_total"] - len(c["modified"])
-                fns = ", ".join(_short(q) for q in c["modified"]) + (f" +{more}" if more else "")
+                fns = ", ".join(_shorts(c["modified"])) + (f" +{more}" if more else "")
                 out.append(f"      issue -> {c['sha'][:8]} -> MODIFIED {fns}")
     if r.get("truncated"):
         out.append(f"\n(compacted to fit ~{r.get('budget_tokens')} tokens)")
@@ -864,7 +869,7 @@ def render_markdown(r: dict[str, Any]) -> str:
         out += ["", "<details><summary>Similar past fixes</summary>", ""]
         out += ["_Past commits with the most similar message, and what they changed._", ""]
         for c in r["past_fixes"]:
-            fns = ", ".join(f"`{_md(_short(q))}`" for q in c["modified"]) or "_no function_"
+            fns = ", ".join(f"`{_md(n)}`" for n in _shorts(c["modified"])) or "_no function_"
             out.append(f"- `{c['sha']}` {c['date']} {_md_ref(c['subject'])} → {fns}")
         out += ["", "</details>"]
     if r["recent_commits"]:

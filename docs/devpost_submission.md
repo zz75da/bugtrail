@@ -1,0 +1,105 @@
+# Devpost submission (draft)
+
+**Title:** BugTrail
+
+**Tagline:** Report-time bug triage on a Relate graph. At least one fixed file in the top 5
+for 90% of 150 real issues, from the issue text alone.
+
+**Links:**
+- Repo: https://github.com/zz75da/bugtrail
+- Browser demo: https://zz75da.github.io/bugtrail/
+- Video: YouTube link, to add (Needs Zobir)
+
+## Inspiration
+
+Bug reports arrive before anyone can reproduce them. A maintainer, or a coding agent,
+reading a new issue on an unfamiliar codebase asks three questions: where do I start
+reading, what do I run, and has this been fixed before? Crash-time tools need a failing run.
+We wanted something that starts from the report itself.
+
+## What it does
+
+Paste a GitHub issue, or its URL. BugTrail returns:
+
+- the functions most likely to need the fix, each with the typed graph path that explains
+  why (`query -[mentions Session.send]->`, `bm25#2+vector#5`, `traceback -[adapters.py line
+  486]->`);
+- the tests to run, as a ready pytest command;
+- the files that usually change with the suspects;
+- **similar past fixes**: past commits whose message is like the issue, and the functions
+  they modified (issue → commit → function).
+
+No LLM, 0 €. It runs four ways:
+
+- in the browser (Relate WebAssembly, zero install);
+- in Claude Code over MCP (12 tools, including `next_hop`, plus Relate's own read-only
+  server);
+- as a GitHub Action that comments on new issues;
+- as a CLI with stable JSON, exit codes, `describe` and token budgets.
+
+## How we built it
+
+- **Ingest.** Python AST into one Relate single-file store per repo snapshot:
+  - functions, classes and files;
+  - CALLS, TESTS, IMPLEMENTS_HOOK, IMPORTS and INHERITS edges;
+  - git history as Commit-MODIFIED→Function and CO_CHANGED.
+
+  History is cut at the snapshot's commit, and a leakage test enforces it.
+- **Search.** All in Cypher:
+  - FULLTEXT and VECTOR indexes (local bge-small embeddings, filter columns);
+  - BM25 + vector fused with reciprocal rank fusion in one statement
+    (`CALL () { SEARCH … UNION ALL SEARCH … }`);
+  - then exact lookups of what the issue names.
+- **Past-fix memory.** FULLTEXT + VECTOR indexes over commit messages, then one MODIFIED
+  hop.
+- **Browser.** The same Cypher on `@relate/relate-wasm` in a web worker. A parity test
+  checks, under Node, that the browser ranks like Python on all 37 psf/requests benchmark
+  bugs.
+- **Agents.** A `next_hop` tool (Michael Hunger's "Graph-Walking Agent Cursor" idea) offers
+  only the edges the store has. `relate serve --mcp --read-only` sits next to it in
+  `.mcp.json`.
+
+## Measured, honestly
+
+150 SWE-bench issues (requests, pytest, flask), one store per bug at its base commit. The
+configs were frozen before each run, with paired tests, CIs and Holm correction.
+
+- **At least one fixed file in the top 5: 90%** [85, 95]. All fixed files in the top 5:
+  75% [67, 81]. 40 of the 150 fixes touch several files.
+- **What didn't work** (published):
+  - graph expansion doesn't re-rank (file MRR −0.001);
+  - a local LLM agent over the same tools isn't better than one search;
+  - graph-based test selection didn't beat text search over tests.
+  So the graph's job in BugTrail is explanation and navigation.
+- **Past-fix memory:** pre-registered, one run: as ranking seeds it is a hint, not a result (file MRR +0.006
+[−0.008, +0.022], not significant), so it ships as an evidence panel. For 58 of 150 bugs,
+a similar past commit modified a function the fix changed (an upper bound). For #2153,
+search misses the fix, but the panel shows the six-days-older commit that changed the
+same function.
+
+## Challenges
+
+- Making the graph earn its place honestly. Several plausible graph features measured as
+  null, and we reported them instead of tuning until something looked good.
+- Leakage: building 150+ stores, each cut at its own base commit. An old issue shown on
+  today's graph must not see its own fix as a "past fix", so the panel cuts at the issue
+  date.
+- Keeping the browser and Python bit-for-bit consistent.
+
+## What we learned
+
+- Relate's hybrid search in a single Cypher statement makes the ranking inspectable.
+- A pre-registered null result is more useful to the next person than an unreported
+  "win".
+
+## What's next
+
+- Other languages (tree-sitter).
+- Commit bodies and PR descriptions in the past-fix memory.
+- Relate's git-to-graph extension as a file-level cross-check.
+
+## Built with
+
+relate-db 1.5 (Python), @relate/relate-wasm, Cypher, Python, fastembed (bge-small),
+MCP (FastMCP), cytoscape.js, GitHub Actions, SWE-bench. Built with Claude Code
+(disclosed in the README).

@@ -1,121 +1,289 @@
 # BugTrail
 
-Graph-native bug localization on a single-file Relate store. Given a bug report, BugTrail
-ranks the files and functions most likely to need the fix, and shows the path of
-relationships that explains why. Built for the Relate by Neo4j Hackathon.
+[![CI](https://github.com/zz75da/bugtrail/actions/workflows/ci.yml/badge.svg)](https://github.com/zz75da/bugtrail/actions/workflows/ci.yml)
+[![At least one fixed file in top 5: 90% of 150 real issues](https://img.shields.io/badge/at%20least%20one%20fixed%20file%20in%20top%205-90%25%20of%20150%20real%20issues-2ea44f)](#results)
 
-> Skeleton (Phase 6). Sections marked TODO are filled in Phases 7–9.
+**BugTrail starts from the bug report.** Before anyone has reproduced a bug, paste the
+GitHub issue (or its URL) and BugTrail returns:
 
-## 1. Use case
+- the functions most likely to need the fix, each with the graph path that explains why;
+- the tests to run;
+- the files that usually change with them;
+- similar past fixes from the repo's own history.
 
-- **Who:** a developer, or a coding agent such as Claude Code, landing on an unfamiliar
-  Python codebase with a bug report.
-- **Problem:** where to start reading. BugTrail returns the likely files and functions,
-  each with the evidence path that led there.
+Everything comes out of one Relate store: code, tests and git history, searched with
+full-text + vector + graph in Cypher. No LLM, 0 €. It runs in your browser, in Claude
+Code (MCP), as a GitHub Action bot on new issues, and as a CLI.
 
-![BugTrail in the browser: a benchmark issue, its suspects and the real fix at #1, the evidence path, a neighbour walk, the Benchmark tab](docs/img/bugtrail_demo.gif)
+**At least one fixed file in the top 5 for 90% (CI 85–95%) of 150 real issues.** That is
+on SWE-bench, with a pre-registered protocol, from the issue text alone. On the stricter
+measure, *all* fixed files in the top 5, the figure is 75% (see [Results](#results)). What
+didn't work is reported too.
 
-**Try it in your browser** (no install, no server: Relate's WebAssembly engine in a web
-worker): `uv run python -m http.server 8080 --directory web`, then open
-http://localhost:8080. See [web/README.md](web/README.md).
+![BugTrail in the browser: a benchmark issue, its suspects with the real fix at #1, the evidence path, similar past fixes, the Benchmark tab](docs/img/bugtrail_demo.gif)
 
-| Workspace (light) | Workspace (dark) |
-|---|---|
-| ![workspace, light theme](docs/img/web_workspace_light.png) | ![workspace, dark theme](docs/img/web_workspace_dark.png) |
-| **Evidence graph + next_hop drawer** | **Under the hood: every Cypher statement** |
-| ![graph with the neighbours drawer](docs/img/web_graph_light.png) | ![Cypher log](docs/img/web_under_the_hood_dark.png) |
-| **Benchmark: all 150 frozen results, misses included** | **The GitHub Action's comment, previewed** |
-| ![benchmark tab](docs/img/web_benchmark_light.png) | ![bot comment preview](docs/img/web_bot_comment_light.png) |
+Built for the Relate by Neo4j Hackathon (December 2026).
 
-## 2. How it uses Relate
+## Try it
 
-- Graph model: `Repo`, `File`, `Class`, `Function`, `Commit` nodes; `CALLS`, `TESTS`,
-  `CO_CHANGED`, `IMPLEMENTS_HOOK`, `HAS_METHOD`, `INHERITS` relationships.
-  TODO: Mermaid diagram.
-- Search: full-text (BM25), vector index (local fastembed embeddings), hybrid fusion in
-  Cypher, graph expansion. TODO: list the 4 index/search features precisely.
-- MCP: our `bugtrail-mcp` server (9 high-level tools) plus Relate's own read-only MCP
-  server, both registered in `.mcp.json`.
-- What the relationships are for (measured, see Results): ranking gains come from text
-  search and mentions; the graph is used to **explain** a result and to **navigate** from
-  where search lands to the code that needs the fix. Example (psf__requests-2193): search
-  ranks `HTTPAdapter.get_connection` 2nd, the fix is in `HTTPAdapter.send`, and the path
-  is `get_connection -[CO_CHANGED]- send`. TODO: final README example.
+**1 click: in the browser.** No install and no server: Relate's WebAssembly engine runs in a
+web worker on psf/requests.
 
-## 3. Mode and why
+- Pages: <https://zz75da.github.io/bugtrail/>
+- Locally: `uv run python -m http.server 8080 --directory web`, then open
+  <http://localhost:8080>.
 
-Single-file store (`data/bugtrail.rl`): portable, committed, opened read-only by judges.
-Not in-memory (nothing to inspect afterwards), not a directory store (one file is easier to
-ship and verify). TODO: expand.
+Pick a sample:
 
-## 4. Setup and run
+- **Auth from URL**: search finds the fix at #1.
+- **Socket timeout**: search misses the fix; a similar past fix points straight at the
+  function.
+- **#6643**: an honest miss.
 
-TODO: Windows PowerShell and macOS/Linux; `uv sync`; `invoke demo`; zero-cost path first:
+**3 commands: clone and triage** (Windows PowerShell; the same on macOS/Linux):
 
 ```powershell
-uv sync
-uv run bugtrail doctor                                                  # environment check
-uv run bugtrail triage https://github.com/psf/requests/issues/6643      # GitHub issue URL
-uv run bugtrail triage --issue-file data/demo_issue.md --json           # bugtrail.triage/v1
-uv run bugtrail triage --issue-file bug.md --traceback crash.txt --budget-tokens 600
-uv run bugtrail describe                                                # commands, exit codes, schema
+git clone https://github.com/zz75da/bugtrail
+cd bugtrail
+uv run bugtrail triage https://github.com/psf/requests/issues/6643
 ```
 
-`triage` returns next actions: suspects (each with its evidence path and a one-line why),
-tests to run, recent commits on the suspects, and files that usually change with them.
-Traceback frames are used as extra seeds; **this traceback bonus is not part of any
-measured result below** (decision D33).
-**Test selection: no measured win for the graph.** On the 150-bug benchmark (pre-registered,
-test-file level, n = 149), graph + text fused was no better than text search over tests
-(right test file in the top 3: +0.003, p = 1.00). Graph edges alone did significantly worse
-than vector search over tests (−0.11, p = 0.003)
-([test_selection_results.md](docs/test_selection_results.md)). Tests to run are still built
-from graph edges, for their explanation ("tests `get_auth_from_url`, suspect #1"); the
-graph's role is explanation and next actions, not ranking.
+Needs [uv](https://docs.astral.sh/uv/). The first run downloads the local embedding model
+(about 70 MB). The demo store `data/bugtrail.rl` (psf/requests) is committed.
 
-Opt-in local agent (Phase 6, not the default):
+<details><summary>Example output (shortened)</summary>
+
+```text
+BugTrail triage  repo=requests  input=https://github.com/psf/requests/issues/6643  (0.2 s, no LLM)
+traceback: 9 frames, 5 in repo
+
+NEXT ACTIONS
+  1. Read requests.api.request (src/requests/api.py:14): the issue names `requests.api.request`.
+  2. Run: python -m pytest tests/test_requests.py::TestRequests::test_...
+  ...
+SUSPECTS
+  3. requests.adapters.HTTPAdapter.send  (src/requests/adapters.py:...)
+     why: in the traceback (adapters.py line 589, the innermost repo frame)
+     path: traceback -[adapters.py line 589]-> requests.adapters.HTTPAdapter.send
+SIMILAR PAST FIXES (similar commit message: evidence, not a cause)
+  8023a01dba 2023-... ...
+      issue -> 8023a01d -> MODIFIED ...
+```
+
+</details>
+
+**On your own Python repo** (no clone of BugTrail needed):
 
 ```powershell
-uv run python -m bugtrail.agent.run --issue-file data/demo_issue.md --brain det     # no LLM
-uv run python -m bugtrail.agent.run --issue-file data/demo_issue.md --brain qwen3:4b  # local Ollama
+uvx --from git+https://github.com/zz75da/bugtrail bugtrail index . --db .bugtrail/store.rl
+uvx --from git+https://github.com/zz75da/bugtrail bugtrail triage --db .bugtrail/store.rl --issue-file bug.md
 ```
 
-## 5. Where the data lives
+Other formats: `--format json` (stable schema `bugtrail.triage/v1`, listed by
+`bugtrail describe`), `--format markdown` (the bot comment) and `--format mermaid`.
+`--budget-tokens 600` gives compact output for agents. `bugtrail doctor` checks the
+setup. Exit codes are documented in `bugtrail describe`.
 
-`data/bugtrail.rl` (psf/requests at a pinned commit, every layer). TODO: `relate` CLI
-inspection and example Cypher queries.
+## Use case
 
-## 6. Results
+Bug reports arrive before anyone can reproduce them. A maintainer, or a coding agent such as
+Claude Code, reading a new issue on an unfamiliar codebase asks: where do I start, what do I
+run, and has something like this been fixed before? BugTrail answers at **report time**,
+from the issue text (plus a traceback if the reporter pasted one). It needs no failing run.
 
-150 SWE-bench bugs from requests, pytest and flask, one Relate store per bug at its base
-commit, a frozen comparative benchmark (configs pre-registered before each run):
+## How BugTrail uses Relate
 
-| System | file_acc@5 | file MRR | fn R@10 | s/bug |
-|---|---|---|---|---|
-| hybrid_mentions (one Relate search: BM25 + vector + issue mentions) | 0.75 | 0.75 | 0.54 | < 1 |
-| LangGraph agent, local qwen3:4b, same tools over MCP | 0.77 | 0.77 | 0.54 | 59 |
+```mermaid
+flowchart LR
+  Repo -->|HAS_FILE| File
+  File -->|CONTAINS| Class
+  File -->|CONTAINS| Function
+  File -->|IMPORTS| File
+  Class -->|HAS_METHOD| Function
+  Class -->|INHERITS| Class
+  Function -->|CALLS| Function
+  Function -->|"TESTS (test → code)"| Function
+  Function -->|IMPLEMENTS_HOOK| Function
+  Function ---|"CO_CHANGED {count}"| Function
+  Commit -->|MODIFIED| Function
+```
 
-- The agent's gain over one search is not established (file MRR +0.019 [−0.021, +0.060]),
-  so hybrid_mentions is the default and the agent is opt-in.
-- Graph edges do not improve ranking (Phase 5b and 6); the graph is used to explain results
-  and to navigate from them.
+| Relate feature | What BugTrail does with it | Why |
+|---|---|---|
+| Embedded Python package (`relate-db` 1.5), single-file store | One `.rl` per repo snapshot; `data/bugtrail.rl` is committed | Judges and agents open the exact store we measured; nothing to deploy |
+| Explicit transactions, `UNWIND $rows` + `MERGE` on unique constraints | Ingest is one transaction, replacing the repo's slice | Re-indexing is idempotent; a crash never leaves a half store |
+| `FULLTEXT INDEX` (functions, commit messages) | BM25 over names, split identifiers, docstrings, code | Issues quote identifiers and error words |
+| `VECTOR INDEX` with filter columns `WITH [f.repo, f.is_test]` | Cosine over local bge-small embeddings | Issues that describe behaviour without naming code |
+| Hybrid search **in one Cypher statement** (`CALL () { SEARCH … UNION ALL SEARCH … }` + RRF) | Fused ranking, then one exact-match pass for names the issue mentions | One round trip; the ranking is plain Cypher you can read in the browser |
+| Graph traversal | Evidence paths, tests to run, co-change warnings, `next_hop`, `explain_path` | The graph explains and navigates (see Results: it doesn't re-rank) |
+| Git history as a graph (`Commit`-`MODIFIED`→`Function`, `CO_CHANGED`) | Recent commits, "usually changes with", past-fix memory | History is cut at the bug's base commit: no leakage (tested) |
+| `relate serve --mcp stdio --read-only --safe` | Second MCP server in `.mcp.json`, next to ours | Claude Code can ask Relate directly, read-only |
+| Relate skill (`relate skill install --agent claude-code`) | Installed by `bugtrail install-claude` | The agent knows Relate's Cypher dialect |
+| `@relate/relate-wasm` | The whole triage runs in a browser worker, same Cypher as Python | Zero-install demo; a parity test checks the browser ranks like Python |
+| `relate clone` | Compacts a store after a big load (75 MB → 19 MB on pytest) | Small committed stores |
 
-Details: [docs/results.md](docs/results.md), [docs/phase6_results.md](docs/phase6_results.md).
-TODO: chart.
+The `next_hop` tool follows Michael Hunger's "Graph-Walking Agent Cursor" idea from
+[jexp/relate-ideas](https://github.com/jexp/relate-ideas). Given a node, it returns only the
+edges the store actually has, grouped, with why each one might matter, so an agent walks
+the graph instead of writing free-form Cypher. The CLI follows the same list's "Agent CLI
+Ergonomics": stable JSON, `describe`, exit codes, token budgets.
 
-## 7. Using it from Claude Code (MCP)
+**Inspect the store yourself** (Relate CLI):
 
-TODO (Phase 7). `.mcp.json` registers `bugtrail` and `relate`.
+```powershell
+relate query --database data/bugtrail.rl "MATCH (n) RETURN labels(n)[0] AS label, count(*) AS n"
+relate query --database data/bugtrail.rl "MATCH (t:Function)-[:TESTS]->(f:Function {name: 'send'}) RETURN t.qname, f.qname LIMIT 5"
+relate query --database data/bugtrail.rl "MATCH (a:Function)-[r:CO_CHANGED]-(b:Function) RETURN a.qname, b.qname, r.count ORDER BY r.count DESC LIMIT 5"
+relate query --database data/bugtrail.rl "MATCH (c:Commit) SEARCH c IN (FULLTEXT INDEX commit_text FOR 'proxy auth' LIMIT 5) SCORE AS s MATCH (c)-[:MODIFIED]->(f) RETURN c.message, f.qname, s"
+```
 
-## 8. Infrastructure as Code
+**Why a single-file store**: the result is something you can open and check (not
+`:memory:`), and one file is easier to ship and verify than a directory store.
 
-TODO (Phase 8): what Terraform deploys, cost, destroy command.
+## Results
 
-## 9. Cost report
+150 SWE-bench bugs (psf/requests 37, pytest 102, flask 11), one Relate store per bug at its
+base commit, history cut there. The evaluation config was frozen before each run (decisions
+in [docs/decisions.md](docs/decisions.md)). No LLM; 0 €.
 
-0.00 EUR so far: local embeddings and local Ollama models only (`BudgetGuard`, cap 1 EUR).
-TODO: final figure from `runs/costs.jsonl`.
+| System (frozen Phase 6 run) | At least one fixed file in top 5 | All fixed files in top 5 | File MRR | Fn recall@10 | s/bug |
+|---|---|---|---|---|---|
+| **hybrid_mentions** (one Relate search: BM25 + vector + issue mentions) | **0.90** [0.85, 0.95] | **0.75** [0.67, 0.81] | 0.75 | 0.54 | < 1 |
+| LangGraph agent, local qwen3:4b, same tools over MCP | – | 0.77 | 0.77 | 0.54 | 59 |
 
-## 10. Limitations, next steps, related work
+- **At least one fixed file in top 5**: at least one file the real fix changed is among
+  the 5 files BugTrail ranks first. It is computed from the frozen run's outputs, with
+  nothing re-run or re-tuned.
+- **All fixed files in top 5** (`file_acc@5`, the metric pre-registered for the benchmark):
+  *every* file the fix changed must be in the top 5. The two differ because **40 of the
+  150 fixes touch several files**.
+- 95% bootstrap CIs, 10,000 resamples.
+- Latency: about 0.1–0.2 s per triage once the embedding model is loaded (CLI and MCP);
+  0.5–1.3 s in the browser.
 
-TODO. Related work (context only, not comparable): LocAgent, ARISE.
+### Similar past fixes: a hint, not a result
+
+Inspired by RepoMem (ICLR 2026), BugTrail indexes commit messages (FULLTEXT + VECTOR in
+Relate) and follows `MODIFIED` from the most similar past commits to the functions they
+changed.
+
+**Measured** (pre-registered, tuned on 68 dev bugs, one run on the frozen 150), as seeds
+added to the ranking:
+
+- file MRR **+0.006 [−0.008, +0.022]**, Holm p = 0.58; fn recall@10 +0.005;
+- on the 134 bugs whose fixed functions have pre-issue history: +0.006 [−0.010, +0.023].
+
+Positive but not significant. The seeds rescued **0** bugs whose fix search had missed (and
+lost none), so past fixes ship as an **evidence panel only** and never change the ranking. Its reach is real but narrow: for 58 of 150 bugs, one of the 5 most similar
+past commits modified a function the real fix changed. That is an upper bound, not a
+result.
+
+The worked example is #2153 ("Uncaught socket.timeout during post"):
+
+- search misses the fix;
+- the panel shows "Handle socket errors in iter_content", six days older, which modified
+  `Response.iter_content`, the function the fix changed.
+
+Report: [docs/past_fix_memory_results.md](docs/past_fix_memory_results.md).
+
+### What didn't work (measured, reported)
+
+- **Graph edges don't improve ranking.** Expanding the search hits along
+  CALLS/TESTS/CO_CHANGED edges vs not doing it, on the same 150 bugs: file MRR −0.001
+  [−0.016, +0.013]. Only 1 of 1,500 top-10 hits got its best path from an edge.
+- **A local LLM agent doesn't beat one search.** qwen3:4b over the same MCP tools: file MRR
+  +0.019 [−0.021, +0.060], 60× slower. It never used a graph hop to move a gold function
+  up (0 of 150). The agent stays opt-in.
+- **Test selection: no measured win for the graph.** Pre-registered, test-file level, n =
+  149. Graph + text fused vs text search over tests, right test file in the top 3: +0.003,
+  p = 1.00. Graph edges alone were worse than vector search over tests (−0.11, p = 0.003).
+  Tests to run are still listed from graph edges, for their reason ("tests
+  `get_auth_from_url`, suspect #1").
+- **Past-fix seeds don't measurably re-rank** (file MRR +0.006, not significant; above).
+- The traceback bonus (frames as seeds) is **not measured** by any number here (D33).
+
+**So the graph's job in BugTrail is explanation and navigation, not ranking:**
+
+- every suspect carries a typed path (``query -[mentions `Session.send`]->``, `bm25#2`,
+  `CO_CHANGED`, `similar past fix → MODIFIED`);
+- the tests, co-changes, past fixes and `next_hop` answer the follow-up questions.
+
+Details: [docs/results.md](docs/results.md), [docs/phase6_results.md](docs/phase6_results.md),
+[docs/test_selection_results.md](docs/test_selection_results.md),
+[docs/past_fix_memory_results.md](docs/past_fix_memory_results.md). The protocol is in
+[docs/past_fix_memory_design.md](docs/past_fix_memory_design.md) and the other
+`*_design.md` files: dev-set tuning, one run on the frozen 150, paired tests, Holm
+correction.
+
+## How BugTrail compares
+
+Different tools for different moments. Facts as described in the other projects' public
+material (December 2026).
+
+| | Crash-time debugger (e.g. RelateBugFinder) | Agent memory (e.g. Receipts) | **BugTrail** |
+|---|---|---|---|
+| Starts from | A stack trace from a failing run, runtime traces, git history | The coding agent's own sessions over a codebase | **The bug report text** (plus a traceback if pasted) |
+| Answers | Where did this crash come from? | What did the agent see and cite? | Where should I start reading, what should I run, what changed with it, what was fixed before? |
+| Search | Proximity to the crash × recency | Full-text + graph expansion | Full-text + vector + mentions (RRF in Cypher), graph for paths |
+| Evaluated on | BugsInPy (59 held-out bugs, MRR) | Replayed Flask/Requests releases | 150 SWE-bench issues, pre-registered, CIs |
+
+They are complementary: a crash-time tool helps once you can reproduce; BugTrail helps
+before.
+
+## Claude Code (MCP) and the GitHub Action bot
+
+**Claude Code.** `.mcp.json` starts two long-lived servers on `data/bugtrail.rl`:
+
+- `bugtrail` (12 tools: `triage`, `next_hop`, `explain_path`, `tests_for`, `co_changed`,
+  …);
+- Relate's own read-only server.
+
+Open Claude Code in the clone and ask "Triage https://github.com/psf/requests/issues/6643
+with bugtrail". Setup and a script: [docs/claude_code_demo.md](docs/claude_code_demo.md).
+`uv run bugtrail install-claude` writes `.mcp.json` and installs the Relate skill.
+
+**GitHub Action.** On a new issue, the bot indexes the repo and comments with next actions,
+suspects, tests, co-changes, similar past fixes and the evidence graph. No LLM and no
+secret beyond `GITHUB_TOKEN`. The comment never echoes the issue text, and `@` / `#N` are
+neutralised. See [docs/github_action.md](docs/github_action.md); the browser's "Bot
+comment" tab shows the exact comment for any issue.
+
+## Cost
+
+0.00 € end to end: local embeddings (fastembed, CPU), no API calls in triage. The optional
+agent ran on a local Ollama model. `BudgetGuard` caps any paid call at 1 € (never reached).
+
+## AI assistance, data and licenses
+
+- **AI assistance (disclosure).** BugTrail was built with Claude Code (Anthropic), which
+  wrote much of the code, tests and docs under the author's direction and review. The
+  shipped product uses no LLM: suspects, "why" sentences and next actions are templates over
+  graph paths. The optional agent mode uses a local model.
+- **Licenses.** BugTrail is Apache-2.0. [NOTICE](NOTICE) lists third-party material:
+  - Relate WASM (Apache-2.0), cytoscape (MIT) and the fonts (OFL-1.1), vendored in
+    `web/vendor/`;
+  - the SWE-bench data (MIT);
+  - psf/requests (Apache-2.0), pytest (MIT) and flask (BSD-3-Clause), from which the
+    stores are built.
+- **Personal data.** None stored: commit authors are a hash of their email, and the
+  browser keeps fetched issues in memory only.
+- **Relate feedback.** What we found while building (store compaction from Python, the
+  `relate info` path argument, an agent-feedback hint) is written up, with repros, in
+  [docs/relate_notes.md](docs/relate_notes.md).
+
+## Limitations and next steps
+
+- Python repositories only (AST parser). Function-level history is matched by name, so
+  renamed functions lose their older history.
+- History is the last 1,000 commits touching `.py` files. Commit messages are subject lines
+  only.
+- The browser graph is a newer psf/requests than each benchmark bug's commit, so live
+  ranks can differ from the frozen ones. The page says which one it shows.
+- Next:
+  - other languages (tree-sitter);
+  - commit bodies and PR descriptions in the past-fix memory;
+  - Relate's git-to-graph extension as a file-level cross-check.
+
+**Related work** (context, not comparable numbers): LocAgent and ARISE (graph-guided code
+localization), RepoMem (ICLR 2026: commit-history memory for code localization), which
+inspired the past-fix memory.
