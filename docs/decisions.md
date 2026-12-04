@@ -531,3 +531,26 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
   definitions. Both are computed from the frozen run; nothing was re-tuned. 40 of the 150
   fixes touch several files.
 - **This was the last experiment.** No more ranking work or new metrics.
+
+### D44. Release preparation: judges' walkthrough, browser headline, git-to-graph note
+
+- **JUDGES.md.** A 5-minute path with copy-paste commands, linked first in the README:
+  - uvx triage of psf/requests #2045 (SWE-bench psf__requests-2153) with
+    `--before 2014-07-30`;
+  - three `relate query` statements, including the past-fix path;
+  - the browser;
+  - Claude Code.
+
+  Every command was run from an empty folder or a fresh clone before it was written down.
+- **The browser header and Benchmark tab lead with "at least one fixed file in the top 5:
+  90%"**, with the strict 75% next to it, so they match the README badge and the Devpost
+  tagline. Both are counted from the frozen rows (135/150 and 112/150).
+- **SWE-bench dates are fix-PR dates.**
+  - The past-fix card says "when the fix PR was opened" for benchmark samples and "when the
+    issue was filed" for GitHub URLs.
+  - The 2153 example is described as a commit made while the issue was open.
+- **git-to-graph: tried, not used** (`docs/relate_notes.md`):
+  - it isn't available on Windows;
+  - in WSL it works at file level only after `--since` skips commit 5e6ecdad (timezone
+    `+51800`);
+  - no metric was computed from it.

@@ -2,10 +2,73 @@
 
 ## Needs Zobir
 
-- Nothing blocking right now.
-- **Bot demo on a fork (WP4, ~15 min, needs your GitHub account).** The action is used as
-  `zz75da/bugtrail/action@main`, so the bugtrail repository must be public (or the fork
-  must be able to read it) and pushed.
+Do these in order. Every other item is done and pushed. "All ready by Dec 8 evening" holds
+once steps 1–3 are done.
+
+**Tue Dec 8**
+
+1. **Make the repo public and add the topics** (2 min):
+   ```powershell
+   gh repo edit zz75da/bugtrail --visibility public --accept-visibility-change-consequences
+   gh repo edit zz75da/bugtrail --add-topic relate --add-topic relate-neo4j-hackathon
+   ```
+   Then check: README badges load, and the `uvx --from git+https://github.com/zz75da/bugtrail
+   ...` line in JUDGES.md works for someone else (it currently works only with your
+   credentials).
+2. **Enable GitHub Pages** (Pages on a free account needs the repo to be public, so do this
+   after step 1): Settings → Pages → Source "GitHub Actions", then Actions → "Pages" → Run
+   workflow. Check that <https://zz75da.github.io/bugtrail/> loads and that the **Auth from
+   URL** sample shows suspect #1.
+3. **Fork psf/requests for the bot** (~15 min, needs step 1, because the fork uses
+   `zz75da/bugtrail/action@main`). See the "Bot demo on a fork" steps below. It gives the
+   bot-comment shot for the video.
+
+**Wed Dec 9**
+
+4. **Record the video** following `docs/demo_script.md`: ≤ 2:00, burned-in captions, upload
+   to YouTube (public or unlisted). The ffmpeg command for the captions is in the script.
+   - Read the 2153 wording rule in "Checks before upload". The issue was filed on
+     2014-05-16, and the "past fix" commit is from 2014-07-24. So say "made while the issue
+     was open", never "before the issue".
+5. **Open the relate-ideas PR**: follow `docs/relate_ideas_pr.md` (fork jexp/relate-ideas,
+   add the entry, open the PR). Add the video link if you have it.
+6. **Submit on Devpost**, using `docs/devpost_submission.md`: title, tagline, the text
+   sections, the Built-with tags, and the gallery in the listed order. Paste the video link.
+   The submission stays editable until the deadline.
+7. Optional: send the Relate feedback drafts (`docs/relate_notes.md` → "Feedback to send",
+   #1–#4) with `relate agent-feedback`, after reviewing them.
+
+**Your call (not blocking):** psf__requests-2153 is still the featured "past fix" example.
+On 2026-12-04 I found that its issue (#2045) is ten weeks older than the commit the panel
+shows. SWE-bench dates a bug by its fix PR. All the docs and the browser now say so. If you
+would rather feature a bug whose similar commit predates the report itself, say so: it
+would mean checking GitHub issue dates for the 58 covered bugs. That is not a ranking
+experiment.
+
+### Pre-publication checklist (checked 2026-12-04)
+
+| Check | Result |
+|---|---|
+| ruff check + format | clean |
+| pytest | 172 passed |
+| `npm test --prefix web` (parity) | 3 samples + 37/37 bench bugs, same top 5 and same past fixes; bot comment equal |
+| CI on GitHub | green |
+| Fresh clone in an empty temp folder, README "3 commands" | OK (first run 26 s, including the model download) |
+| `.mcp.json` from the fresh clone | `relate serve --mcp stdio --read-only --safe` lists `read_cypher` and `get_schema`; `bugtrail-mcp` lists 12 tools |
+| `bugtrail doctor` in the fresh clone | all required checks pass |
+| JUDGES.md uvx command (`git+https`) from an empty folder | OK, bundled store, nothing written to the folder, past fix 9eab9f74 shown |
+| JUDGES.md Relate CLI queries a–c | outputs match the "Expected" lines |
+| Relative links and anchors in the 27 tracked .md files | 0 broken |
+| External links | all 200, except the repo, CI badge and Pages URLs: 404 until steps 1–2 |
+| Secrets (tokens, keys) and emails in tracked files | none |
+| Name, local paths, `private/` in tracked files | none (only "Needs Zobir" here) |
+| Licenses | Apache-2.0 (LICENSE, pyproject). NOTICE covers vendored code, data, issue texts and the wheel's store copy. No GPL dependencies (certifi MPL-2.0 unmodified; pillow's FreeType is FTL/GPL dual) |
+| GIF size | 2.5 MB (< 3 MB); MP4 0.9 MB |
+
+### Bot demo on a fork (step 3, details)
+
+The action is used as `zz75da/bugtrail/action@main`, so the bugtrail repository must be
+public (or the fork must be able to read it) and pushed.
   1. Fork https://github.com/psf/requests to your account, then on the fork:
      Settings → General → Features → tick **Issues**; Settings → Actions → General →
      "Allow all actions".
@@ -19,14 +82,47 @@
      psf/requests#6643 (traceback) and the demo issue in `data/demo_issue.md`.
   4. Wait for the "BugTrail triage" run (~1–2 min), then screenshot each comment into
      `docs/img/bot_comment_1.png` and `docs/img/bot_comment_2.png`.
-- **Enable GitHub Pages** for the browser demo: Settings → Pages → Source "GitHub
-  Actions", then Actions → "Pages" → Run workflow.
 - Optional: set `GITHUB_TOKEN` (a fine-grained token with no permissions is enough) to lift
   the GitHub API limit from 60 to 5,000 requests/hour for `bugtrail triage <issue URL>`:
   `$env:GITHUB_TOKEN = "<token>"` (PowerShell) or `export GITHUB_TOKEN=<token>`.
 
 <!-- SUMMARY: rewritten at the end of each autonomous session -->
-## Summary (latest: Phase 7 WP1, 4 Dec 2026)
+## Summary (latest: release preparation, 4 Dec 2026)
+
+**State: feature-complete and frozen. No more experiments.**
+
+- **Headline (frozen run, 150 SWE-bench issues):**
+  - at least one fixed file in the top 5: 90% [85, 95];
+  - all fixed files in the top 5: 75% [67, 81];
+  - 40 of the 150 fixes touch several files.
+- **Past-fix memory (D43):** pre-registered, one run.
+  - Result: a hint, not a result. File MRR +0.006 [−0.008, +0.022], Holm p = 0.58. 0 bugs
+    rescued, 0 lost.
+  - It ships as an evidence panel in triage, the bot and the browser. The no_symbol
+    fn_mrr p = 0.049 is exploratory only.
+- **Done in this session:**
+  - `JUDGES.md`, a 5-minute walkthrough, linked first in the README;
+  - `triage --before`;
+  - the git-to-graph note: tried in WSL, file-level, it stops on a malformed 2011 date in
+    psf/requests, feedback #4 drafted, no metric;
+  - the browser header and Benchmark tab lead with 90%, with the strict 75% next to it;
+  - demo script v2 (problem first, five scenes, burned-in captions);
+  - Devpost tags and the gallery list;
+  - NOTICE additions;
+  - refreshed GIF and screenshots;
+  - the release audit (checklist above).
+- **Correction found during the walkthrough.**
+  - SWE-bench's `created_at` is the fix PR's date. For psf__requests-2153, the issue
+    (#2045, 2014-05-16) is older than the "past fix" commit (2014-07-24).
+  - The README, results, decisions, Devpost and demo script now say "made while the issue
+    was open".
+  - The browser labels SWE-bench cut dates as "when the fix PR was opened".
+  - A README limitation covers the general point: benchmark snapshots can include work done
+    after the report.
+
+172 tests green, ruff clean, parity OK. 0.00 € spent.
+
+## Previous summary (Phase 7 WP1, 4 Dec 2026)
 
 **Plan for Phases 7–9** (your adjustments on Dec 4): WP1 → WP3 (test selection, the last
 chance for a measured graph win) → WP2 (MCP, long-lived servers) → Tier 2. Submit by

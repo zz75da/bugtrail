@@ -1,6 +1,6 @@
 # Draft PR for jexp/relate-ideas
 
-Opening it is under "Needs Zobir" in `docs/progress.md`. Steps:
+Opening it is on the to-do list at the top of `docs/progress.md`. Steps:
 
 1. Fork https://github.com/jexp/relate-ideas.
 2. Add the entry below under the closest category. The list has no bug/issue category; the
