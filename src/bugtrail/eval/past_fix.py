@@ -92,7 +92,7 @@ def tune(split: str = "dev6") -> dict[str, Any]:
     w = {v[0]: v[3] for v in variants}[best]
     config = {
         "tuned_on": split,
-        "base": str(CONFIG_P6),
+        "base": CONFIG_P6.as_posix(),
         "past_fix": w.past_fix,
         "past_fix_commits": w.past_fix_commits,
         "past_fix_norm": w.past_fix_norm,
@@ -114,7 +114,42 @@ def any_file_at5(row: dict[str, Any]) -> float:
     return float(bool(set(row["gold_files"]) & set(row["top_files"][:5])))
 
 
-def report(rows: list[dict[str, Any]]) -> dict[str, Any]:
+Q_GOLD_HISTORY = """
+UNWIND $qs AS q
+MATCH (f:Function {qname: q})
+RETURN q AS qname, coalesce(f.change_count, 0) AS n
+"""
+
+
+def coverage(instances: list[Any], gold: dict[str, list[str]], k: int) -> dict[str, Any]:
+    """Amendment §7.4, from the stores and gold patches only (no ranking):
+    - covered: a gold function has at least one stored commit that MODIFIED it;
+    - upper: one of the top-k similar commits modified a gold function (an upper bound on
+      what the panel could point at, not a result)."""
+    import relate
+
+    from bugtrail.retrieval.past_fixes import similar_commits
+
+    emb = FastEmbedder()
+    out: dict[str, Any] = {}
+    for inst in instances:
+        g = gold.get(inst.instance_id)
+        if g is None:
+            continue  # skipped bug
+        with relate.connect(str(ensure_store(inst, emb)), read_only=True) as conn:
+            hist = {
+                r.data()["qname"]: r.data()["n"] for r in conn.execute(Q_GOLD_HISTORY, {"qs": g})
+            }
+            text = inst.problem_statement
+            commits = similar_commits(conn, inst.short_repo, text, k, vector=emb.embed_query(text))
+        out[inst.instance_id] = {
+            "covered": any(n > 0 for n in hist.values()),
+            "upper": any(q in g for c in commits for q, _ in c.functions),
+        }
+    return out
+
+
+def report(rows: list[dict[str, Any]], cov: dict[str, Any] | None = None) -> dict[str, Any]:
     for r in rows:
         r["any_file@5"] = any_file_at5(r)
     by = {(r["instance_id"], r["variant"]): r for r in rows}
@@ -124,6 +159,9 @@ def report(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "no_symbol": [i for i in ids if by[(i, BASE)]["qtype"] == "no_symbol"],
         "names_symbol": [i for i in ids if by[(i, BASE)]["qtype"] == "names_symbol"],
     }
+    if cov:  # secondary (amendment §7.4): unadjusted, outside the Holm family
+        scopes["covered"] = [i for i in ids if cov.get(i, {}).get("covered")]
+        scopes["not_covered"] = [i for i in ids if not cov.get(i, {}).get("covered")]
     metrics = [m for m, _ in CONFIRMATORY[:2]] + DESCRIPTIVE
     levels: dict[str, Any] = {}
     comps: dict[str, Any] = {}
@@ -135,6 +173,8 @@ def report(rows: list[dict[str, Any]]) -> dict[str, Any]:
             pairs = [
                 (by[(i, BASE)][m], by[(i, PF)][m]) for i in sids if by[(i, BASE)][m] is not None
             ]
+            if not pairs:
+                continue
             p = paired([a for a, _ in pairs], [b for _, b in pairs])
             comps[f"{scope} | {m}"] = asdict(p) | {"text": p.text()}
     raw = [comps[f"{s} | {m}"]["p_sign"] for m, s in CONFIRMATORY]
@@ -144,7 +184,15 @@ def report(rows: list[dict[str, Any]]) -> dict[str, Any]:
         for (m, s), p, a in zip(CONFIRMATORY, raw, adj, strict=True)
     }
     n = {s: len(v) for s, v in scopes.items()}
-    return {"n": n, "levels": levels, "paired": comps, "confirmatory": confirm}
+    out = {"n": n, "levels": levels, "paired": comps, "confirmatory": confirm}
+    if cov:
+        scored = [cov[i] for i in ids if i in cov]
+        out["coverage"] = {
+            "n": len(scored),
+            "covered": sum(c["covered"] for c in scored),
+            "upper_bound": sum(c["upper"] for c in scored),
+        }
+    return out
 
 
 def _fci(v: list[float]) -> str:
@@ -159,6 +207,17 @@ def report_md(rep: dict[str, Any], cfg: dict[str, Any], out_dir: Path) -> str:
         f"norm = {cfg['past_fix_norm']}. Scored bugs: {rep['n']['all']} "
         f"(no_symbol {rep['n']['no_symbol']}, names_symbol {rep['n']['names_symbol']}).",
         "",
+    ]
+    if "coverage" in rep:
+        c = rep["coverage"]
+        lines += [
+            f"History-covered bugs (a gold function has a stored MODIFIED commit): "
+            f"{c['covered']} of {c['n']}. Coverage upper bound (one of the top "
+            f"{cfg['past_fix_commits']} similar commits modified a gold function): "
+            f"{c['upper_bound']} of {c['n']}; an upper bound, not a result.",
+            "",
+        ]
+    lines += [
         "### Levels (95% bootstrap CI)",
         "",
         "| Scope | Metric | hybrid_mentions | + past fixes |",
@@ -204,11 +263,20 @@ def run(split: str = "fresh") -> Path:
     )
     prepare(split)
     variants = [(BASE, STRATEGY, mode, w0), (PF, STRATEGY, mode, wpf)]
-    rows, skipped = evaluate(load_instances(split=split), variants, production_only=prod)
+    instances = load_instances(split=split)
+    rows, skipped = evaluate(instances, variants, production_only=prod)
     out_dir = _run_dir(f"pastfix-{split}")
-    rep = report(rows)
+    gold = {r["instance_id"]: r["gold_functions"] for r in rows if r["variant"] == BASE}
+    cov = coverage(instances, gold, cfg["past_fix_commits"])
+    rep = report(rows, cov)
     summary = summarize(rows)
-    meta = {"split": split, "skipped": skipped, "past_fix_config": cfg, "base": str(CONFIG_P6)}
+    meta = {
+        "split": split,
+        "skipped": skipped,
+        "past_fix_config": cfg,
+        "base": CONFIG_P6.as_posix(),
+        "coverage": cov,
+    }
     (out_dir / "metrics.json").write_text(
         json.dumps({"meta": meta, "summary": summary, "report": rep}, indent=2), encoding="utf-8"
     )

@@ -1,0 +1,40 @@
+{
+  "tuned_on": "dev6",
+  "base": "data/eval_config_p6.json",
+  "past_fix": 0.1,
+  "past_fix_commits": 5,
+  "past_fix_norm": 0.5,
+  "dev_objective": {
+    "baseline": 1.1794,
+    "chosen": 1.2109
+  },
+  "beats_baseline_on_dev": true,
+  "scores": {
+    "hybrid_mentions": 1.1794,
+    "hybrid_mentions+past_fix|w=0.1|C=3|norm=0.0": 1.1665,
+    "hybrid_mentions+past_fix|w=0.1|C=3|norm=0.5": 1.1773,
+    "hybrid_mentions+past_fix|w=0.1|C=5|norm=0.0": 1.1899,
+    "hybrid_mentions+past_fix|w=0.1|C=5|norm=0.5": 1.2109,
+    "hybrid_mentions+past_fix|w=0.1|C=10|norm=0.0": 1.1564,
+    "hybrid_mentions+past_fix|w=0.1|C=10|norm=0.5": 1.2026,
+    "hybrid_mentions+past_fix|w=0.25|C=3|norm=0.0": 1.1151,
+    "hybrid_mentions+past_fix|w=0.25|C=3|norm=0.5": 1.1509,
+    "hybrid_mentions+past_fix|w=0.25|C=5|norm=0.0": 1.1712,
+    "hybrid_mentions+past_fix|w=0.25|C=5|norm=0.5": 1.1891,
+    "hybrid_mentions+past_fix|w=0.25|C=10|norm=0.0": 1.1378,
+    "hybrid_mentions+past_fix|w=0.25|C=10|norm=0.5": 1.1993,
+    "hybrid_mentions+past_fix|w=0.5|C=3|norm=0.0": 1.1244,
+    "hybrid_mentions+past_fix|w=0.5|C=3|norm=0.5": 1.1298,
+    "hybrid_mentions+past_fix|w=0.5|C=5|norm=0.0": 1.1969,
+    "hybrid_mentions+past_fix|w=0.5|C=5|norm=0.5": 1.2093,
+    "hybrid_mentions+past_fix|w=0.5|C=10|norm=0.0": 1.1429,
+    "hybrid_mentions+past_fix|w=0.5|C=10|norm=0.5": 1.1936,
+    "hybrid_mentions+past_fix|w=1.0|C=3|norm=0.0": 1.0427,
+    "hybrid_mentions+past_fix|w=1.0|C=3|norm=0.5": 1.0821,
+    "hybrid_mentions+past_fix|w=1.0|C=5|norm=0.0": 1.138,
+    "hybrid_mentions+past_fix|w=1.0|C=5|norm=0.5": 1.1599,
+    "hybrid_mentions+past_fix|w=1.0|C=10|norm=0.0": 1.0731,
+    "hybrid_mentions+past_fix|w=1.0|C=10|norm=0.5": 1.1542
+  },
+  "skipped": []
+}
