@@ -21,7 +21,14 @@ once steps 1–3 are done.
    URL** sample shows suspect #1.
 3. **Switch the bot fork to the public action.** Set the fork up today with the token
    (see "Bot demo on a fork" below). After step 1, change its workflow to
-   `uses: zz75da/bugtrail/action@main`, delete the secret, and reopen one issue to check.
+   `uses: zz75da/bugtrail/action@main` and reopen one issue to check. Then remove the
+   token, in two places:
+   ```powershell
+   gh secret delete BUGTRAIL_REPO_TOKEN --repo zz75da/requests
+   ```
+   and **revoke the token itself**: <https://github.com/settings/personal-access-tokens> →
+   `bugtrail-fork-read` → Revoke. Deleting the secret alone leaves the token valid until it
+   expires.
 
 **Wed Dec 9**
 
@@ -34,11 +41,12 @@ once steps 1–3 are done.
    add the entry, open the PR). Add the video link if you have it.
 6. **Submit on Devpost**, using `docs/devpost_submission.md`: title, tagline, the text
    sections, the Built-with tags, and the gallery in the listed order. Paste the video link.
-   - **Not verified:** whether a submitted entry stays editable. Devpost refuses automated
-     reads (HTTP 403), so check <https://relate.devpost.com/rules> yourself.
-   - Per Neo4j's announcement, the deadline is **Fri Dec 11, 6 PM Pacific** (03:00 CET on
-     Dec 12). Submitting on Dec 9 leaves two days of margin.
-   - Fill in every field before pressing submit, as if it could not be changed afterwards.
+   - Editing is allowed until the deadline: "You may edit your submission until the
+     deadline" (official rules, Section 4, checked 2026-12-04).
+   - **Deadline: 6:00 PM PST, Fri Dec 11** (03:00 Paris on Dec 12). Late entries are not
+     accepted. The target stays Dec 9, which leaves two days for edits.
+   - Include the "AI tools used" list from `docs/devpost_submission.md`. The rules
+     (Sections 3–4) require it.
 7. Optional: send the Relate feedback drafts (`docs/relate_notes.md` → "Feedback to send",
    #1–#4) with `relate agent-feedback`, after reviewing them.
 
@@ -54,7 +62,8 @@ experiment.
 | Check | Result |
 |---|---|
 | ruff check + format | clean |
-| pytest | 172 passed |
+| pytest | 178 passed (including the YAML checks for the action and workflows) |
+| Devpost rules (checked by hand) | edits allowed until the deadline (Section 4); deadline 6 PM PST Dec 11; AI-tools list included; official judging weights used |
 | `npm test --prefix web` (parity) | 3 samples + 37/37 bench bugs, same top 5 and same past fixes; bot comment equal |
 | CI on GitHub | green |
 | The triage Action on GitHub runners | First run **failed**: `action.yml` wasn't valid YAML (an unquoted `: `). Fixed, with a test added. The re-run passed (run 47344389459): it commented on a temporary issue in this repo, then the issue was deleted |
@@ -148,7 +157,9 @@ PowerShell, one at a time, from the bugtrail clone.
 
 - replace the fork's workflow with the short one in `docs/github_action.md`
   (`uses: zz75da/bugtrail/action@main`);
-- delete the `BUGTRAIL_REPO_TOKEN` secret and revoke the token;
+- delete the `BUGTRAIL_REPO_TOKEN` secret, **and** revoke the token itself in GitHub
+  settings (Settings → Developer settings → Fine-grained tokens → `bugtrail-fork-read` →
+  Revoke);
 - reopen one issue to check that the public path works too.
 
 If a run fails, send me the run URL (or the output of

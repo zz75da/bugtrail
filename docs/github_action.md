@@ -92,8 +92,8 @@ jobs:
 - permissions: Contents read-only;
 - a short expiry.
 
-Once BugTrail is public, switch to the short workflow above and delete the secret and the
-token.
+Once BugTrail is public, switch to the short workflow above. Delete the secret, and revoke
+the token itself in GitHub settings: deleting the secret alone leaves the token valid.
 
 ## Cost and speed
 

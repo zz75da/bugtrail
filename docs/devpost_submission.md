@@ -1,21 +1,23 @@
 # Devpost submission (draft)
 
-**Deadline:** Friday, December 11, 2026, 6 PM Pacific (03:00 CET on Dec 12). This comes
-from Neo4j's announcement; the Devpost rules page could not be read automatically.
-**Before relying on it, check on <https://relate.devpost.com/rules>:**
+From the official rules (<https://relate.devpost.com/rules>, checked by hand on
+2026-12-04):
 
-- the exact deadline;
-- whether a submitted entry can still be edited, and until when.
+- **Deadline:** 6:00 PM PST, Friday, December 11, 2026 (03:00 Paris on Dec 12). Late
+  entries are not accepted.
+- **Editing:** "You may edit your submission until the deadline" (Section 4). Our target
+  for submitting stays **Dec 9**, with edits possible until the deadline.
+- **AI use (Sections 3–4):** describe any significant AI use **and** list the AI tools
+  explicitly. See "AI tools used" below.
+- **Judging weights:**
 
-The announcement asks for:
-
-- a project description that explains the use case;
-- a public GitHub repo with a README showing how to set it up;
-- a demo video of 1–2 minutes (a screen share is fine).
-
-Judging criteria, weighted equally: creativity, usefulness, completeness, clarity,
-effective use of connected context, and how fully the entry uses AI and agentic
-capabilities.
+  | Criterion | Weight | Where BugTrail shows it |
+  |---|---|---|
+  | Relate & connected context | 30 | One Relate store for code, tests and history. FULLTEXT + VECTOR + RRF in one Cypher statement, commit-message indexes, `relate serve --mcp`, Relate WASM in the browser |
+  | Functionality | 25 | CLI, browser, MCP (Claude Code) and GitHub Action all work; JUDGES.md runs each in a minute |
+  | Usefulness | 20 | Starts from the bug report: suspects, tests to run, co-changes, past fixes. 90% of 150 real issues have a fixed file in the top 5 |
+  | Documentation & reproducibility | 15 | JUDGES.md, pre-registered protocols, frozen configs, parity tests, NOTICE |
+  | Creativity | 10 | Report-time triage; the `next_hop` graph cursor; evidence paths instead of opaque scores |
 
 **Title:** BugTrail
 
@@ -125,6 +127,18 @@ Enter these one at a time in the "Built with" field:
 `github-pages` · `swe-bench` · `uv`
 
 Optional agent mode, if you want to tag it: `ollama` · `langgraph`.
+
+## AI tools used (required by the rules, Sections 3–4)
+
+| Tool | Where | Role |
+|---|---|---|
+| Claude Code (Anthropic) | Development only | Wrote much of the code, tests and docs under the author's direction and review |
+| qwen3:4b via Ollama (local) | Runtime, optional, off by default | The opt-in agent mode (`python -m bugtrail.agent.run`). Never used by `bugtrail triage`, the browser, the MCP tools or the bot |
+| qwen3:8b via Ollama (local) | Development evaluation only | Compared in the Phase 6 agent benchmark, then dropped. Not shipped as a default |
+| bge-small-en-v1.5 via fastembed (local, CPU) | Runtime | Embedding model for vector search. Not a generative model |
+
+**No hosted LLM is called at runtime.** Default triage writes its suspects, "why" sentences
+and next actions from templates over graph paths.
 
 ## Originality and disclosure (paste into the description)
 

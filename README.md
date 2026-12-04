@@ -282,8 +282,9 @@ agent ran on a local Ollama model. `BudgetGuard` caps any paid call at 1 € (ne
   - *Runtime:* the shipped product uses no LLM. Suspects, "why" sentences and next actions
     are templates over graph paths. The only model is a local embedding model (bge-small,
     CPU).
-  - *Optional agent mode* (off by default) runs a local qwen3 model through Ollama. No
-    hosted LLM is called.
+  - *Optional agent mode* (off by default, `python -m bugtrail.agent.run`) runs qwen3:4b
+    locally through Ollama. qwen3:8b was used only in the Phase 6 evaluation. No hosted LLM
+    is called.
 - **Open-source libraries.** relate-db and `@relate/relate-wasm`, fastembed, FastMCP,
   LangGraph (optional agent), cytoscape.js and the Inter / JetBrains Mono fonts. All are
   listed with their licenses in [NOTICE](NOTICE) and `pyproject.toml`.

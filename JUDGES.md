@@ -158,6 +158,16 @@ Then, using Relate's own server:
 
 More prompts and the expected answers: [docs/claude_code_demo.md](docs/claude_code_demo.md).
 
+## By judging criterion
+
+| Criterion | Where to look |
+|---|---|
+| Relate & connected context | Step 2 (one store: code, tests, history, commit-message indexes), the hybrid query in `Q_COMMITS_HYBRID`, step 4 (`relate serve --mcp`), step 3 (Relate WASM) |
+| Functionality | Steps 1–4, each about a minute; the GitHub Action in [docs/github_action.md](docs/github_action.md) |
+| Usefulness | Step 1's output (suspects, tests to run, co-changes, past fixes) and the Benchmark tab |
+| Documentation & reproducibility | This file, [docs/results.md](docs/results.md), the pre-registered `*_design.md` files, `npm test --prefix web` |
+| Creativity | Report-time triage, `next_hop`, evidence paths on every suspect |
+
 ## Where the claims are checked
 
 | Claim | Evidence |
