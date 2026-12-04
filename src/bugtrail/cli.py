@@ -100,6 +100,16 @@ def build_parser() -> argparse.ArgumentParser:
     d = sub.add_parser("describe", help="commands, options, exit codes and the triage JSON schema")
     d.add_argument("--json", action="store_true", help="machine-readable output")
 
+    ic = sub.add_parser(
+        "install-claude",
+        help="set up Claude Code: .mcp.json (bugtrail + Relate MCP servers) and the Relate skill",
+    )
+    ic.add_argument("--db", default=DEFAULT_DB, help=f"Relate store (default {DEFAULT_DB})")
+    ic.add_argument("--dir", type=Path, default=Path("."), help="project folder for .mcp.json")
+    ic.add_argument("--no-skill", action="store_true", help="don't install the Relate skill")
+    ic.add_argument("--dry-run", action="store_true", help="print what would be written")
+    ic.add_argument("--json", action="store_true", help="machine-readable output")
+
     doc = sub.add_parser("doctor", help="check Python, Relate (package + CLI), store, Ollama")
     doc.add_argument("--db", default=DEFAULT_DB, help=f"Relate store (default {DEFAULT_DB})")
     doc.add_argument("--json", action="store_true", help="machine-readable output")
@@ -218,7 +228,9 @@ def describe() -> dict[str, Any]:
                     "aliases": a.option_strings[1:],
                     "positional": not a.option_strings,
                     "takes_value": a.nargs != 0,
-                    "default": a.default if a.default not in (None, False) else None,
+                    "default": (str(a.default) if isinstance(a.default, Path) else a.default)
+                    if a.default not in (None, False)
+                    else None,
                     "choices": list(a.choices) if a.choices else None,
                     "help": a.help,
                 }
@@ -356,6 +368,74 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return EXIT_DOCTOR if failed else EXIT_OK
 
 
+# ---------------------------------------------------------------- install-claude
+
+
+def mcp_servers(db: str, relate_bin: str | None, project: Path) -> dict[str, Any]:
+    """The two MCP servers Claude Code should start: BugTrail's tools and Relate's own
+    read-only, safe-mode Cypher server, both on the same store. Paths are relative to the
+    project when the store lives inside it (the file can be committed), absolute otherwise."""
+    dbp = Path(db).resolve()
+    try:
+        db_arg = dbp.relative_to(project.resolve()).as_posix()
+    except ValueError:
+        db_arg = str(dbp)
+    if (project / "pyproject.toml").exists() and shutil.which("uv"):
+        bugtrail = {"command": "uv", "args": ["run", "bugtrail-mcp", "--db", db_arg]}
+    else:
+        bugtrail = {
+            "command": sys.executable,
+            "args": ["-m", "bugtrail.mcp_server", "--db", db_arg],
+        }
+    relate = relate_bin if relate_bin and not shutil.which("relate") else "relate"
+    return {
+        "bugtrail": bugtrail,
+        "relate": {
+            "command": relate,
+            "args": ["serve", "--mcp", "stdio", "--database", db_arg, "--read-only", "--safe"],
+        },
+    }
+
+
+def cmd_install_claude(args: argparse.Namespace) -> int:
+    from bugtrail.ingest.pipeline import relate_cli
+
+    if not Path(args.db).exists():
+        print(f"bugtrail: store error: {args.db} not found", file=sys.stderr)
+        return EXIT_STORE
+    cli = relate_cli()
+    target = args.dir / ".mcp.json"
+    current: dict[str, Any] = {}
+    if target.exists():
+        current = json.loads(target.read_text(encoding="utf-8") or "{}")
+    servers = {**current.get("mcpServers", {}), **mcp_servers(args.db, cli, args.dir)}
+    new = {**current, "mcpServers": servers}
+    steps = [f"write {target} (servers: {', '.join(servers)})"]
+    skill = None
+    if not args.no_skill:
+        skill = [cli, "skill", "install", "--agent", "claude-code"] if cli else None
+        steps.append(
+            "relate skill install --agent claude-code"
+            if cli
+            else "skip Relate skill: relate CLI not found (see bugtrail doctor)"
+        )
+    if not args.dry_run:
+        target.write_text(json.dumps(new, indent=2) + "\n", encoding="utf-8")
+        if skill:
+            out = subprocess.run(skill, capture_output=True, text=True, timeout=60)
+            lines = (out.stdout or out.stderr).strip().splitlines()
+            steps.append(f"relate: {lines[-1] if lines else 'skill installed'}")
+    if args.json:
+        print(json.dumps({"dry_run": args.dry_run, "steps": steps, "mcp": new}, indent=2))
+    else:
+        print(("Would do:" if args.dry_run else "Done:") + "".join(f"\n  - {s}" for s in steps))
+        print(
+            "\nRestart Claude Code in this folder, then ask: "
+            '"Triage https://github.com/psf/requests/issues/6643 with bugtrail"'
+        )
+    return EXIT_OK
+
+
 # ---------------------------------------------------------------- main
 
 
@@ -363,7 +443,12 @@ def main(argv: list[str] | None = None) -> int:
     with contextlib.suppress(AttributeError, ValueError):  # Windows consoles: never crash on
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a non-ASCII issue title
     args = build_parser().parse_args(argv)
-    handlers = {"triage": cmd_triage, "describe": cmd_describe, "doctor": cmd_doctor}
+    handlers = {
+        "triage": cmd_triage,
+        "describe": cmd_describe,
+        "doctor": cmd_doctor,
+        "install-claude": cmd_install_claude,
+    }
     return handlers[args.command](args)
 
 

@@ -2,11 +2,11 @@
   "mcpServers": {
     "bugtrail": {
       "command": "uv",
-      "args": ["run", "python", "-m", "bugtrail.mcp_server", "--db", "data/bugtrail.rl"]
+      "args": ["run", "bugtrail-mcp", "--db", "data/bugtrail.rl"]
     },
     "relate": {
       "command": "relate",
-      "args": ["serve", "--mcp", "stdio", "--database", "./data/bugtrail.rl", "--read-only"]
+      "args": ["serve", "--mcp", "stdio", "--database", "data/bugtrail.rl", "--read-only", "--safe"]
     }
   }
 }

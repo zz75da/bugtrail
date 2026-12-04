@@ -264,13 +264,39 @@ def test_cli_exit_codes(db: Path, tmp_path: Path, capsys: pytest.CaptureFixture[
 def test_describe_lists_every_option_and_exit_code(capsys: pytest.CaptureFixture[str]) -> None:
     code, out = _run(capsys, "describe", "--json")
     d = json.loads(out)
-    assert code == 0 and set(d["commands"]) == {"triage", "describe", "doctor"}
+    assert code == 0 and set(d["commands"]) == {"triage", "describe", "doctor", "install-claude"}
     names = {o["name"] for o in d["commands"]["triage"]["options"]}
     assert {"input", "--json", "--budget-tokens", "--traceback", "--db", "--format"} <= names
     assert "--hash-embedder" not in names  # test-only option stays hidden
     assert set(d["exit_codes"]) == {str(k) for k in cli.EXIT_CODES}
     assert d["triage_output_schema"]["$id"] == SCHEMA_VERSION
     assert _run(capsys, "describe")[0] == 0
+
+
+def test_install_claude_merges_mcp_json(
+    db: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = tmp_path / ".mcp.json"
+    target.write_text(json.dumps({"mcpServers": {"other": {"command": "x"}}}), encoding="utf-8")
+    code, out = _run(
+        capsys,
+        "install-claude",
+        "--db",
+        str(db),
+        "--dir",
+        str(tmp_path),
+        "--no-skill",
+        "--dry-run",
+        "--json",
+    )
+    assert code == 0 and json.loads(out)["dry_run"]
+    assert "bugtrail" not in target.read_text(encoding="utf-8")  # dry run writes nothing
+    code, _ = _run(capsys, "install-claude", "--db", str(db), "--dir", str(tmp_path), "--no-skill")
+    servers = json.loads(target.read_text(encoding="utf-8"))["mcpServers"]
+    assert code == 0 and set(servers) == {"other", "bugtrail", "relate"}
+    relate_args = servers["relate"]["args"]
+    assert {"--read-only", "--safe", "stdio"} <= set(relate_args)
+    assert _run(capsys, "install-claude", "--db", str(tmp_path / "nope.rl"))[0] == cli.EXIT_STORE
 
 
 def test_doctor_reports_store_and_fails_without_one(

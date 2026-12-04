@@ -325,9 +325,29 @@ def _suspects(
     return ranked[:k], files[:k], in_tb
 
 
-def _tests_to_run(
-    tb: Toolbox, suspects: list[Hit], frames: list[dict[str, Any]], k: int
+@dataclass(frozen=True)
+class TestWeights:
+    """Edge weights for ranking tests from suspects (D35; measured in WP3)."""
+
+    __test__ = False  # not a pytest class
+    tests: float = W_TESTS
+    hooks: float = W_HOOK
+    co_changed: float = W_CO
+    uniform: bool = False  # True: every suspect counts the same (gold functions have no order)
+
+
+def rank_tests(
+    tb: Toolbox,
+    suspects: list[Hit],
+    frames: list[dict[str, Any]] | None = None,
+    k: int = 8,
+    w: TestWeights | None = None,
 ) -> list[dict[str, Any]]:
+    """Tests linked to the suspects through the graph, best first. A test's score sums,
+    over suspects, 1/rank x edge weight (TESTS, IMPLEMENTS_HOOK, CO_CHANGED x min(1, n/3));
+    test frames from a traceback come first."""
+    w = w or TestWeights()
+    frames = frames or []
     qs = [h.qname for h in suspects]
     rank = {q: i for i, q in enumerate(qs)}
     best: dict[str, dict[str, Any]] = {}
@@ -373,16 +393,18 @@ def _tests_to_run(
         rows += _rows(tb, q, {"qs": qs})
     for r in rows:
         s = r["suspect"]
-        prio = 1.0 / (rank[s] + 1)
+        prio = 1.0 if w.uniform else 1.0 / (rank[s] + 1)
         name = f"`{_short(s)}` (suspect #{rank[s] + 1})"
         if r["edge"] == "TESTS":
-            score, reason = W_TESTS * r["conf"] * prio, f"tests {name}"
+            score, reason = w.tests * r["conf"] * prio, f"tests {name}"
         elif r["edge"] == "IMPLEMENTS_HOOK":
-            score = W_HOOK * r["conf"] * prio
+            score = w.hooks * r["conf"] * prio
             reason = f"tests hook `{_short(r['via'])}`, which {name} implements or specifies"
         else:
-            score = W_CO * min(1.0, r["n"] / 3) * prio
+            score = w.co_changed * min(1.0, r["n"] / 3) * prio
             reason = f"changed together with {name} in {r['n']} past commit(s)"
+        if score <= 0:
+            continue
         offer(r["test"], r["file"], r["module"], score, reason, edge=r["edge"], suspect=s)
     out = sorted(best.values(), key=lambda t: (-t["score"], t["test"]))[:k]
     for t in out:
@@ -542,7 +564,7 @@ def triage(tb: Toolbox, issue: Issue, k: int = 5, k_tests: int = 8) -> dict[str,
                 "last_modified": str(fi.get("last_modified") or "")[:10] or None,
             }
         )
-    tests = _tests_to_run(tb, hits, frame_fns, k_tests)
+    tests = rank_tests(tb, hits, frame_fns, k_tests)
     node_ids = [t["node_id"] for t in tests]
     mentions = extract_mentions(issue.full_text)
     result: dict[str, Any] = {

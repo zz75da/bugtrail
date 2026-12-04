@@ -88,6 +88,39 @@ def test_graph_stats(tb: Toolbox) -> None:
     assert s["nodes"]["Function"] == 39 and s["relationships"]["IMPLEMENTS_HOOK"] == 1
 
 
+def test_next_hop_offers_only_existing_edges(tb: Toolbox) -> None:
+    out = tb.next_hop("toyapp.config.load_settings")
+    assert out["kind"] == "Function"
+    groups = {(e["rel"], e["direction"]): e for e in out["edges"]}
+    callees = {t["id"] for t in groups[("CALLS", "out")]["targets"]}
+    assert "toyapp.config.parse_ini" in callees
+    assert ("CALLS", "in") in groups and groups[("CALLS", "in")]["why"].startswith("caller")
+    assert ("CONTAINS", "in") in groups  # its file
+    assert all(e["total"] >= len(e["targets"]) for e in out["edges"])
+    # walk: a target id is a valid next node
+    nxt = tb.next_hop(groups[("CONTAINS", "in")]["targets"][0]["id"], rel="CONTAINS")
+    assert nxt["kind"] == "File" and {e["rel"] for e in nxt["edges"]} == {"CONTAINS"}
+    assert "closest" in tb.next_hop("toyapp.config.load_setting")
+
+
+def test_next_hop_pages_with_offset(tb: Toolbox) -> None:
+    full = tb.next_hop("toyapp/http.py", rel="CONTAINS:out", k=10)["edges"][0]
+    first = tb.next_hop("toyapp/http.py", rel="CONTAINS:out", k=2)["edges"][0]
+    assert "more" in first and len(first["targets"]) == 2
+    second = tb.next_hop("toyapp/http.py", rel="CONTAINS:out", k=2, offset=2)["edges"][0]
+    ids = [t["id"] for t in first["targets"] + second["targets"]]
+    assert ids == [t["id"] for t in full["targets"]][:4]
+
+
+def test_tests_for_and_triage_tool(tb: Toolbox) -> None:
+    out = tb.tests_for("toyapp.http.make_request")
+    assert "tests.test_http.test_make_request" in {t["test"] for t in out["tests"]}
+    assert "error" in tb.tests_for("nope.nope")
+    r = tb.triage("`make_request` returns None", budget_tokens=400)
+    assert r["suspects"][0]["qname"] == "toyapp.http.make_request" and r["truncated"]
+    assert "error" in tb.triage("  ")
+
+
 def test_run_cypher_read_only_and_capped(tb: Toolbox) -> None:
     assert "error" in tb.run_cypher("MATCH (f:Function) SET f.name = 'x'")
     assert "error" in tb.run_cypher("CREATE (n:X)")

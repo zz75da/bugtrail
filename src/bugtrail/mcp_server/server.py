@@ -38,14 +38,41 @@ def build_server(tb: Toolbox, host: str = "127.0.0.1", port: int = 8000) -> Fast
     mcp = FastMCP(
         "bugtrail",
         instructions=(
-            "Bug localization over a code graph (functions, calls, tests, git co-changes) "
-            f"of the repository '{tb.repo}'. Start with search_code(issue text); use "
-            "find_symbol for names, neighbors / co_changed / trace_test to follow the graph, "
-            "get_code to read a function, explain_path to justify a link."
+            "Report-time bug triage over a code graph (functions, calls, tests, git history) "
+            f"of the repository '{tb.repo}'. Start with triage(issue text or GitHub issue URL): "
+            "suspects with evidence paths, tests to run, recent commits, co-change warnings. "
+            "Then walk the graph with next_hop(node): it lists only the edges that exist, with "
+            "why each may matter; pick a target and call next_hop again. get_code reads a "
+            "function, tests_for lists tests for one function, explain_path justifies a link."
         ),
         host=host,
         port=port,
     )
+
+    @mcp.tool()
+    def triage(
+        issue: str, traceback: str = "", k: int = 5, budget_tokens: int | None = None
+    ) -> dict[str, Any]:
+        """Triage a bug report before reproducing it. `issue`: the issue text, or a GitHub
+        issue URL (title + body are fetched). Optional `traceback`. Returns suspects (each
+        with evidence path and why), tests_to_run with a pytest command, recent_commits,
+        co_change_warnings, next_actions (schema bugtrail.triage/v1). `budget_tokens`
+        compacts the answer."""
+        return tb.triage(issue, traceback, k, budget_tokens)
+
+    @mcp.tool()
+    def next_hop(node: str, rel: str | None = None, k: int = 5, offset: int = 0) -> dict[str, Any]:
+        """Graph-walking cursor. `node`: a function or class qname, a file path or a commit
+        sha. Returns the relationships that exist around it, grouped (TESTS, CALLS,
+        CO_CHANGED, IMPLEMENTS_HOOK, MODIFIED, ...), each with why it may matter and up to
+        k targets. Move by calling next_hop on a target. `rel` ('CALLS:in') + `offset` page."""
+        return tb.next_hop(node, rel, k, offset)
+
+    @mcp.tool()
+    def tests_for(qname: str, k: int = 8) -> dict[str, Any]:
+        """Tests to run for one function, with the reason (TESTS edge, hook partner, or
+        changed together) and pytest node ids."""
+        return tb.tests_for(qname, k)
 
     @mcp.tool()
     def search_code(query: str, k: int = MAX_K) -> dict[str, Any]:

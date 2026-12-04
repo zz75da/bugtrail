@@ -249,6 +249,116 @@ class Toolbox:
             mermaid.append(f"  {a} -->|{rel}| {b}")
         return {"found": True, "hops": len(steps), "text": text, "mermaid": "\n".join(mermaid)}
 
+    def tests_for(self, qname: str, k: int = 8) -> dict[str, Any]:
+        """Tests to run for one function: TESTS edges, tests of its hook partner, tests that
+        changed with it (WP3 measures this ranking)."""
+        from bugtrail.retrieval import Hit
+        from bugtrail.triage import rank_tests
+
+        fn = self._known(qname)
+        if not fn:
+            return self._unknown(qname)
+        tests = rank_tests(self, [Hit(qname, fn["file"], 1.0)], k=max(1, min(k, MAX_K)))
+        for t in tests:
+            t.pop("suspect", None)
+        return {"qname": qname, "tests": tests}
+
+    def triage(
+        self,
+        issue: str,
+        traceback: str = "",
+        k: int = 5,
+        budget_tokens: int | None = None,
+    ) -> dict[str, Any]:
+        """Full report-time triage of an issue text (+ optional traceback): suspects with
+        evidence, tests to run, recent commits, co-change warnings (`bugtrail.triage/v1`)."""
+        from bugtrail.triage import (
+            GITHUB_ISSUE,
+            Issue,
+            TriageInputError,
+            compact,
+            fetch_github_issue,
+            triage,
+        )
+
+        try:
+            s = issue.strip()
+            m = GITHUB_ISSUE.match(s)
+            if m and m.end() >= len(s.rstrip("/")):  # the whole input is an issue URL
+                iss = fetch_github_issue(s)
+                iss.traceback = traceback
+            else:
+                iss = Issue(text=issue, traceback=traceback)
+            r = triage(self, iss, k=max(1, min(k, MAX_K)))
+        except TriageInputError as e:
+            return {"error": str(e)}
+        return compact(r, budget_tokens) if budget_tokens else r
+
+    # ---------- next_hop: a graph-walking cursor ----------
+    def _resolve(self, node: str) -> tuple[str, str, str] | None:
+        """(label, key property, value) of a node given as a function/class qname, a file
+        path or a commit sha (or a unique sha prefix of 7+ characters)."""
+        node = node.strip().strip("`").removesuffix("()")
+        for label, key in (("Function", "qname"), ("Class", "qname"), ("File", "path")):
+            if self._rows(f"MATCH (n:{label} {{{key}: $v}}) RETURN 1 AS x LIMIT 1", {"v": node}):
+                return label, key, node
+        if re.fullmatch(r"[0-9a-f]{7,40}", node):
+            shas = self._rows(
+                "MATCH (c:Commit) WHERE c.sha STARTS WITH $p RETURN c.sha AS s LIMIT 2",
+                {"p": node},
+            )
+            if len(shas) == 1:
+                return "Commit", "sha", shas[0]["s"]
+        return None
+
+    def next_hop(
+        self, node: str, rel: str | None = None, k: int = 5, offset: int = 0
+    ) -> dict[str, Any]:
+        """The edges the store actually has around `node`, grouped by type and direction,
+        each with why it might matter. The only way to move is to pick one of the returned
+        targets and call next_hop on it: no free-form Cypher. `rel` narrows to one group
+        (`CALLS`, `TESTS:in`, ...), `offset` pages through it."""
+        found = self._resolve(node)
+        if found is None:
+            return self._unknown(node)
+        label, key, value = found
+        k = max(1, min(k, MAX_K))
+        rows = self._rows(
+            f"MATCH (a:{label} {{{key}: $v}})-[r]-(b) WHERE NOT b:Repo "
+            "RETURN type(r) AS rel, startNode(r) = a AS out, labels(b)[0] AS kind, "
+            "coalesce(b.qname, b.path, b.sha) AS id, b.file AS file, b.signature AS signature, "
+            "b.doc AS doc, b.message AS message, b.date AS date, r.count AS count, "
+            "r.confidence AS conf",
+            {"v": value},
+        )
+        groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for r in rows:
+            direction = "both" if r["rel"] == "CO_CHANGED" else ("out" if r["out"] else "in")
+            groups.setdefault((r["rel"], direction), []).append(r)
+        want = None
+        if rel:
+            name, _, d = rel.upper().partition(":")
+            want = (name, d.lower() or None)
+        edges = []
+        for (rtype, direction), rs in sorted(
+            groups.items(), key=lambda g: (_HOP_RANK.get(g[0][0], 99), g[0])
+        ):
+            if want and (rtype != want[0] or (want[1] and direction != want[1])):
+                continue
+            rs = _dedupe(sorted(rs, key=_hop_order))
+            page = rs[offset : offset + k]
+            e: dict[str, Any] = {
+                "rel": rtype,
+                "direction": direction,
+                "total": len(rs),
+                "why": _HOP_WHY.get((rtype, direction), f"{rtype} ({direction})"),
+                "targets": [_hop_target(r) for r in page],
+            }
+            if offset + k < len(rs):
+                e["more"] = f"next_hop({value!r}, rel='{rtype}:{direction}', offset={offset + k})"
+            edges.append(e)
+        return {"node": value, "kind": label, "edges": edges}
+
     def graph_stats(self) -> dict[str, Any]:
         """Node and relationship counts of the store."""
         nodes = self._rows("MATCH (n) RETURN labels(n)[0] AS label, count(*) AS n")
@@ -272,6 +382,86 @@ class Toolbox:
         except Exception as e:  # noqa: BLE001 (surface the database message to the client)
             return {"error": str(e)}
         return {"rows": rows, "capped_at": min(limit, MAX_ROWS)}
+
+
+_HOP_WHY = {
+    ("CALLS", "out"): "callee: the bug may sit in code this function calls",
+    ("CALLS", "in"): "caller: may pass the bad input or misuse this function",
+    ("TESTS", "in"): "a test of this function: run it, or read it for the expected behaviour",
+    ("TESTS", "out"): "code this test exercises",
+    ("CO_CHANGED", "both"): "changed in the same past commits: a fix often touches both",
+    ("IMPLEMENTS_HOOK", "out"): "the hook specification this function implements",
+    ("IMPLEMENTS_HOOK", "in"): "a plugin function implementing this hook",
+    ("MODIFIED", "in"): "a past commit that changed it (newest first)",
+    ("MODIFIED", "out"): "a function this commit changed",
+    ("CONTAINS", "in"): "the file that defines it",
+    ("CONTAINS", "out"): "defined here",
+    ("HAS_METHOD", "in"): "its class",
+    ("HAS_METHOD", "out"): "a method of this class",
+    ("INHERITS", "out"): "a base class",
+    ("INHERITS", "in"): "a subclass",
+    ("IMPORTS", "out"): "a module this file imports",
+    ("IMPORTS", "in"): "a file that imports this one",
+}
+
+
+_HOP_RANK = {  # most useful for a bug hunt first
+    r: i
+    for i, r in enumerate(
+        (
+            "TESTS",
+            "CALLS",
+            "CO_CHANGED",
+            "IMPLEMENTS_HOOK",
+            "MODIFIED",
+            "HAS_METHOD",
+            "INHERITS",
+            "CONTAINS",
+            "IMPORTS",
+        )
+    )
+}
+SUMMARY_CHARS = 160
+
+
+def _hop_order(r: dict[str, Any]) -> tuple:
+    if r["rel"] == "CO_CHANGED":
+        return (-(r["count"] or 0), r["id"])
+    if r["rel"] == "MODIFIED" and r["kind"] == "Commit":
+        return ("~" if not r["date"] else "", _neg(str(r["date"])), r["id"])
+    return (-(r["conf"] if r["conf"] is not None else 1.0), r["id"])
+
+
+def _neg(s: str) -> str:
+    """Sort key that reverses string order (newest date first) inside an ascending sort."""
+    return "".join(chr(0x10FFFF - ord(c)) for c in s)
+
+
+def _dedupe(rs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[str] = set()
+    out = []
+    for r in rs:
+        if r["id"] not in seen:
+            seen.add(r["id"])
+            out.append(r)
+    return out
+
+
+def _hop_target(r: dict[str, Any]) -> dict[str, Any]:
+    t: dict[str, Any] = {"id": r["id"], "kind": r["kind"]}
+    if r["kind"] == "Function":
+        doc = (r["doc"] or "").strip().splitlines()
+        sig = r["signature"] or ""
+        sig = sig if len(sig) <= 100 else sig[:97] + "..."
+        t["summary"] = (sig + (f" - {doc[0]}" if doc else ""))[:SUMMARY_CHARS]
+        t["file"] = r["file"]
+    elif r["kind"] == "Commit":
+        subject = (r["message"] or "").strip().splitlines()
+        t["summary"] = f"{str(r['date'] or '')[:10]} {subject[0][:90] if subject else ''}"
+        t["id"] = r["id"][:10]
+    if r["count"]:
+        t["commits"] = r["count"]
+    return t
 
 
 def _plain(v: Any) -> Any:

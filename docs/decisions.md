@@ -370,3 +370,33 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
 - **Recent commits:** newest first; authors appear only as the store's 12-hex hash.
 - **GitHub issues:** title + body through the REST API, cached in `cache/issues/`. Only
   title, body, number, state and URL are kept (no user names). `GITHUB_TOKEN` is optional.
+
+## Phase 7 (WP2): agent-native Relate integration
+
+### D36. `next_hop`: a graph-walking cursor for Claude Code
+- **Decision:** a `next_hop(node, rel, k, offset)` tool. It takes a function/class qname, a
+  file path or a commit sha (prefix ok), and returns only the relationships the store has
+  around that node, grouped by type and direction, most useful first (TESTS, CALLS,
+  CO_CHANGED, IMPLEMENTS_HOOK, MODIFIED, ...). Each group has a templated "why it may
+  matter", a total, up to k targets, and a ready `more` call for paging. Targets are valid
+  next nodes. Unknown names return the closest names.
+- **Source:** Michael Hunger's "Graph-Walking Agent Cursor" in jexp/relate-ideas.
+- **Who gets it:** Claude Code (MCP), the CLI and the tests. The local LangGraph agents keep
+  their frozen Phase 6 toolset: they were measured with it (D32), and their brains have no
+  move that would use a cursor. Adding it would change a measured system without a new
+  pre-registration.
+- **Alternative:** free-form Cypher for the agent (Relate's own `read_cypher` is still there
+  for Claude Code, read-only and `--safe`, but BugTrail's agents never get it).
+
+### D37. MCP setup: two long-lived, read-only servers; no paste hook
+- **Decision:** `.mcp.json` starts `bugtrail-mcp` (new tools: `triage`, `next_hop`,
+  `tests_for`) and Relate's `relate serve --mcp stdio --read-only --safe`, both on
+  `data/bugtrail.rl`. Each server stays up for the whole Claude Code session: the store and
+  the embedding model load once (~3 s), then a `triage` call takes ~0.1–0.2 s. In the
+  eval, the 1.3–2.9 s per bug came from starting a server per store.
+  `bugtrail install-claude` writes or merges `.mcp.json` (absolute `relate` path when it
+  isn't on PATH) and runs `relate skill install --agent claude-code`.
+- **Skipped: a Claude Code hook that triages a pasted GitHub issue URL.** A
+  UserPromptSubmit hook would have to parse URLs out of every prompt and run a 3 s cold
+  start on each match. The MCP `triage` tool already takes a URL, and Claude calls it when
+  asked. Not robust enough for the value; logged as a possible next step.
