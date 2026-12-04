@@ -1,0 +1,33 @@
+# BugTrail triage for a fork of a Python project, while zz75da/bugtrail is still private.
+# Copy to .github/workflows/bugtrail-triage.yml in the fork and add the repository secret
+# BUGTRAIL_REPO_TOKEN: a fine-grained token, repository zz75da/bugtrail only, Contents
+# read-only. Once BugTrail is public, use the short workflow in docs/github_action.md and
+# delete the secret and the token.
+name: BugTrail triage
+
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      # The project to triage, in its own folder: the indexer reads every .py file under
+      # the folder it is given, so BugTrail's own checkout must not be inside it.
+      - uses: actions/checkout@v4
+        with:
+          path: target
+          fetch-depth: 0 # git history feeds the CO_CHANGED and MODIFIED edges
+      - uses: actions/checkout@v4
+        with:
+          repository: zz75da/bugtrail
+          token: ${{ secrets.BUGTRAIL_REPO_TOKEN }}
+          path: bugtrail-src
+      - uses: ./bugtrail-src/action
+        with:
+          repo-path: target

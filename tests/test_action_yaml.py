@@ -26,7 +26,25 @@ def test_action_manifest_loads():
     assert all("shell" in s for s in a["runs"]["steps"] if "run" in s)
 
 
-@pytest.mark.parametrize("wf", sorted(p.name for p in (ROOT / ".github/workflows").glob("*.yml")))
+WORKFLOWS = sorted(
+    p.relative_to(ROOT).as_posix()
+    for p in [
+        *(ROOT / ".github/workflows").glob("*.yml"),
+        *(ROOT / "action/examples").glob("*.yml"),
+    ]
+)
+
+
+@pytest.mark.parametrize("wf", WORKFLOWS)
 def test_workflows_load(wf):
-    w = _load(f".github/workflows/{wf}")
+    w = _load(wf)
     assert w["jobs"], wf
+
+
+def test_fork_example_keeps_checkouts_apart():
+    steps = _load("action/examples/fork-while-private.yml")["jobs"]["triage"]["steps"]
+    target, src, action = steps
+    assert target["with"]["path"] == "target" and target["with"]["fetch-depth"] == 0
+    assert src["with"]["path"] == "bugtrail-src"
+    assert action["uses"] == "./bugtrail-src/action"
+    assert action["with"]["repo-path"] == "target"
