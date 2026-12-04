@@ -1,0 +1,84 @@
+name: BugTrail triage
+description: >-
+  Comment on new issues with report-time triage: suspect functions with their evidence
+  path, tests to run, recent commits and files that usually change with them. No LLM, no
+  secrets beyond GITHUB_TOKEN, 0 EUR. Python projects.
+branding:
+  icon: search
+  color: blue
+
+inputs:
+  issue-number:
+    description: Issue to triage (default: the issue that triggered the workflow)
+    default: ${{ github.event.issue.number }}
+  repo-path:
+    description: Checkout of the project to index (needs full history, fetch-depth 0)
+    default: .
+  embed:
+    description: "Use vector search too (downloads a ~70 MB CPU model once, cached)"
+    default: "true"
+  comment:
+    description: Post the comment (false = only write it to the job summary)
+    default: "true"
+  token:
+    description: Token used to comment
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v6
+
+    - name: Install BugTrail (from this action's own repository)
+      shell: bash
+      run: uv tool install --python 3.12 "$GITHUB_ACTION_PATH/.."
+
+    - name: Restore the store and the embedding model
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: .bugtrail-cache
+        key: bugtrail-${{ runner.os }}-${{ github.sha }}
+        restore-keys: bugtrail-${{ runner.os }}-
+
+    - name: Index the repository at HEAD (code, tests, git history)
+      shell: bash
+      env:
+        BUGTRAIL_CACHE: ${{ github.workspace }}/.bugtrail-cache
+        REPO_PATH: ${{ inputs.repo-path }}
+        EMBED: ${{ inputs.embed }}
+        REPO_NAME: ${{ github.event.repository.name }}
+        REPO_URL: https://github.com/${{ github.repository }}
+      run: |
+        db="$BUGTRAIL_CACHE/store-$(git -C "$REPO_PATH" rev-parse --short=12 HEAD).rl"
+        if [ ! -f "$db" ]; then
+          rm -f "$BUGTRAIL_CACHE"/store-*.rl
+          flags=()
+          [ "$EMBED" = "true" ] || flags+=(--no-embed)
+          bugtrail index "$REPO_PATH" --db "$db" --name "$REPO_NAME" --url "$REPO_URL" "${flags[@]}"
+        fi
+        echo "BUGTRAIL_DB=$db" >> "$GITHUB_ENV"
+
+    - name: Triage the issue
+      shell: bash
+      env:
+        BUGTRAIL_CACHE: ${{ github.workspace }}/.bugtrail-cache
+        # Untrusted text: passed through the environment, never pasted into the script
+        ISSUE_TITLE: ${{ github.event.issue.title }}
+        ISSUE_BODY: ${{ github.event.issue.body }}
+      run: |
+        printf '%s\n\n%s\n' "$ISSUE_TITLE" "$ISSUE_BODY" > "$RUNNER_TEMP/issue.md"
+        code=0
+        bugtrail triage --issue-file "$RUNNER_TEMP/issue.md" --db "$BUGTRAIL_DB" \
+          --format markdown > "$RUNNER_TEMP/comment.md" || code=$?
+        # 0 = suspects found, 1 = triage ran but found none: both are fine for a bot
+        if [ "$code" -gt 1 ]; then exit "$code"; fi
+        cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Comment on the issue
+      if: inputs.comment == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        NUMBER: ${{ inputs.issue-number }}
+      run: gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"

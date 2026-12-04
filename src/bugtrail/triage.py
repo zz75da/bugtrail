@@ -482,7 +482,9 @@ def _mermaid(suspects: list[dict[str, Any]], tests: list[dict[str, Any]]) -> str
         return nodes[name][0]
 
     def edge(a: str, b: str, label: str) -> None:
-        e = f"  {a} -->|{label.replace('|', '/').replace('`', '')}| {b}"
+        # `#` starts an entity code in Mermaid: "bm25#1+vector#3" -> "bm25 1 + vector 3"
+        clean = label.replace("|", "/").replace("`", "").replace("#", " ").replace("+", " + ")
+        e = f'  {a} -->|"{clean}"| {b}'
         if e not in edges:
             edges.append(e)
 
@@ -688,6 +690,70 @@ def render_text(r: dict[str, Any]) -> str:
             )
     if r.get("truncated"):
         out.append(f"\n(compacted to fit ~{r.get('budget_tokens')} tokens)")
+    return "\n".join(out)
+
+
+def _md(s: str) -> str:
+    """Safe inside a Markdown table cell or list item (no pipes, no HTML, no mentions)."""
+    s = str(s).replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
+    return s.replace("@", "@​")  # zero-width space: no @mention notifications
+
+
+def render_markdown(r: dict[str, Any]) -> str:
+    """A GitHub issue comment (the Action bot). Only graph data is rendered, never the issue
+    text, so nothing a reporter writes is echoed back."""
+    out = ["### BugTrail triage", ""]
+    sha = (r.get("store_commit") or "")[:10]
+    out.append(
+        f"_Graph of `{_md(r['repo'])}` at `{sha}`, {r['seconds']} s, no LLM. "
+        "Suggestions to start from, not a diagnosis._"
+    )
+    if r["input"]["traceback_frames"]:
+        out.append(
+            f"_Traceback: {r['input']['traceback_frames']} frames, "
+            f"{r['input']['frames_in_repo']} in this repo._"
+        )
+    for w in r["warnings"]:
+        out.append(f"> **Warning:** {_md(w)}")
+    out += ["", "**Next actions**", ""]
+    out += [f"{i}. {_md(a)}" for i, a in enumerate(r["next_actions"], 1)] or ["_none_"]
+    out += ["", "**Suspects**", "", "| # | Function | Where | Why |", "|---|---|---|---|"]
+    for s in r["suspects"]:
+        out.append(
+            f"| {s['rank']} | `{_md(s['qname'])}` | `{_md(s['file'])}:{s['line']}` | "
+            f"{_md(s['why'])} |"
+        )
+    if r["tests_to_run"]:
+        out += ["", "**Tests to run**", "", "```bash", r["pytest_command"], "```", ""]
+        out += [f"- `{_md(t['node_id'])}`: {_md(t['reason'])}" for t in r["tests_to_run"]]
+    if r["co_change_warnings"]:
+        out += ["", "**Usually changes with these**", ""]
+        for w in r["co_change_warnings"]:
+            ex = ", ".join(f"`{_md(_short(q))}`" for q in w["examples"])
+            out.append(
+                f"- `{_md(w['file'])}`: {w['shared_commits']} of {w['of_commits']} commits "
+                f"(e.g. {ex})"
+            )
+    if r["recent_commits"]:
+        out += ["", "<details><summary>Recent commits on the suspects</summary>", ""]
+        out += [f"- `{c['sha']}` {c['date']} {_md(c['subject'])}" for c in r["recent_commits"]]
+        out += ["", "</details>"]
+    if r.get("mermaid"):
+        out += [
+            "",
+            "<details><summary>Evidence graph</summary>",
+            "",
+            "```mermaid",
+            r["mermaid"],
+            "```",
+            "",
+            "</details>",
+        ]
+    out += [
+        "",
+        "<sub>[BugTrail](https://github.com/zz75da/bugtrail): report-time triage on a "
+        "Relate graph (code, tests, git history).</sub>",
+    ]
     return "\n".join(out)
 
 

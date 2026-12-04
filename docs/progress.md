@@ -3,6 +3,24 @@
 ## Needs Zobir
 
 - Nothing blocking right now.
+- **Bot demo on a fork (WP4, ~15 min, needs your GitHub account).** The action is used as
+  `zz75da/bugtrail/action@main`, so the bugtrail repository must be public (or the fork
+  must be able to read it) and pushed.
+  1. Fork https://github.com/psf/requests to your account, then on the fork:
+     Settings → General → Features → tick **Issues**; Settings → Actions → General →
+     "Allow all actions".
+  2. Add the workflow (copy from `docs/github_action.md`):
+     ```powershell
+     gh repo clone zz75da/requests $env:TEMP\requests-fork
+     ```
+     then create `.github/workflows/bugtrail-triage.yml` in it with the YAML from
+     `docs/github_action.md`, commit and push to the fork's default branch.
+  3. Open two issues on the fork by copying historical ones (title + body), e.g.
+     psf/requests#6643 (traceback) and the demo issue in `data/demo_issue.md`.
+  4. Wait for the "BugTrail triage" run (~1–2 min), then screenshot each comment into
+     `docs/img/bot_comment_1.png` and `docs/img/bot_comment_2.png`.
+- **Enable GitHub Pages** for the browser demo: Settings → Pages → Source "GitHub
+  Actions", then Actions → "Pages" → Run workflow.
 - Optional: set `GITHUB_TOKEN` (a fine-grained token with no permissions is enough) to lift
   the GitHub API limit from 60 to 5,000 requests/hour for `bugtrail triage <issue URL>`:
   `$env:GITHUB_TOKEN = "<token>"` (PowerShell) or `export GITHUB_TOKEN=<token>`.
@@ -424,3 +442,54 @@ Tests: 127 passed. Ruff clean.
   in a src-layout repo; the module name links the two.
 - **An agent-facing CLI is a contract.** Clean stdout, a published schema, stable exit
   codes and a token budget let an agent branch and pay for exactly what it reads.
+
+---
+
+## Phase 7 WP2: Claude Code over MCP (commit `c3d25b8`)
+
+### Done
+- MCP tools `triage`, `next_hop` (D36) and `tests_for`; `bugtrail install-claude` writes or
+  merges `.mcp.json` with two long-lived read-only servers (D37).
+- `docs/claude_code_demo.md`: the scripted Claude Code session.
+
+### What you learned
+- **The cold start is the server, not the query.** ~3 s to open the store and load the
+  model, ~0.1–0.2 s per triage afterwards: keep the server up.
+
+---
+
+## Phase 7 WP5: browser demo on Relate WASM (commit `bf5e66d`)
+
+### Done
+- `web/`: static page, Relate WASM in a worker, triage + `next_hop` as Cypher, every
+  statement logged; cytoscape evidence graph that grows on click (D38).
+- `bugtrail.web_export`, Node parity test in CI, manual Pages workflow.
+
+### Numbers
+- Graph load into WASM ~3–4 s (1.8 MB JSON); triage 0.5–0.9 s in the browser. JS and
+  Python return the same suspects and tests on both samples.
+
+### What you learned
+- **WASM Relate is the same engine, not the same storage.** FULLTEXT and VECTOR SEARCH work,
+  but there's no `.rl` loader, so the graph ships as JSON and is rebuilt on load.
+
+---
+
+## Phase 7 WP4: GitHub Action triage bot
+
+### Done
+- `bugtrail triage --format markdown`: a GitHub comment (next actions, suspects table,
+  pytest block, co-change list, collapsed commits and Mermaid graph); never echoes the
+  issue text; escapes pipes, HTML and `@` mentions.
+- `bugtrail index <repo>`: builds a store from a checkout (used by the action).
+- `action/action.yml` (composite) + `.github/workflows/bugtrail-triage.yml` (dogfooding) +
+  `docs/github_action.md` (copy-paste workflow, inputs, security). D39.
+- Tests: markdown never echoes the issue, cell escaping, `index` argument forwarding and
+  error exit code, `describe` lists `index`.
+
+### Numbers
+- Local run of the action's steps on psf/requests: `bugtrail index` ~45 s (git history
+  ~33 s), 2.3 MB store; the markdown triage of the demo issue rendered correctly.
+
+### Open questions
+- The live demo on a fork of psf/requests is under "Needs Zobir".

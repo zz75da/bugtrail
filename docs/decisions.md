@@ -400,3 +400,35 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
   UserPromptSubmit hook would have to parse URLs out of every prompt and run a 3 s cold
   start on each match. The MCP `triage` tool already takes a URL, and Claude calls it when
   asked. Not robust enough for the value; logged as a possible next step.
+
+## Phase 7 (Tier 2): the bot and the browser
+
+### D38. Browser demo: Relate WASM, graph as JSON, triage ported to JS
+- **Decision:** `web/` is a static page. `@relate/relate-wasm` 1.5.0 runs in a worker,
+  loads `web/data/graph.json` (exported by `bugtrail.web_export`: structure, docstring
+  first lines, embeddings rounded to 4 digits, no function code, authors as hashes), and
+  runs the same Cypher as the Python package; JS ports only the glue (mention extraction,
+  traceback parsing, ranking arithmetic). Every statement is shown with its timing.
+- **Why JSON and not the `.rl` file:** relate-wasm 1.5.0 is in-memory or OPFS only; it
+  cannot open a store written by the native engine.
+- **Why vectors only for the samples:** no embedding model ships to the browser (size,
+  0 € hosting). Samples carry a precomputed query vector and run the full hybrid query;
+  pasted text runs BM25 + graph only, and the page says so.
+- **Guard:** `web/test/parity.mjs` (CI) checks that JS suspects and tests equal the Python
+  answer stored in `samples.json`. Pages deploy is manual, so a fork without Pages enabled
+  doesn't get a red workflow.
+
+### D39. GitHub Action bot: index at HEAD per run, comment from graph data only
+- **Decision:** a composite action (`action/action.yml`) installs BugTrail with `uv tool
+  install`, indexes the checkout at HEAD (`bugtrail index`, cached per commit with
+  `actions/cache`), runs `bugtrail triage --format markdown`, writes the comment to the job
+  summary and posts it with `gh issue comment`. `bugtrail-triage.yml` runs it on this repo's
+  own new issues.
+- **Security:** the issue title and body are untrusted. They reach the script through
+  environment variables (never `${{ }}` inside `run:`), go to a file, and the comment
+  renders graph data only (qnames, paths, commit subjects, all escaped: no pipes, HTML or
+  `@` mentions), so nothing a reporter writes is echoed back. Permissions: `contents: read`,
+  `issues: write`; no other secret.
+- **No LLM, 0 €:** the hosted runner does the CPU embedding (~70 MB model, cached); no
+  Ollama in CI. Exit code 1 (no suspect) still comments; ≥ 2 fails the job.
+- **Mermaid labels are quoted and drop `#`**, which Mermaid reads as an entity code.

@@ -1,0 +1,80 @@
+# BugTrail triage bot (GitHub Action)
+
+When an issue is opened, the bot indexes the repository at HEAD (code, tests, git
+history) into a Relate graph and comments with:
+
+- **Next actions**, templated from the graph (no LLM);
+- **Suspects**: functions with their file/line and why they rank (search hit, mention,
+  traceback frame, graph edge);
+- **Tests to run**, as a ready `pytest` command;
+- **Files that usually change with them** (git co-change);
+- recent commits on the suspects and a Mermaid evidence graph (collapsed).
+
+It is a starting point for a maintainer, not a diagnosis. It costs 0 €: no LLM, no API
+key, no secret beyond the workflow's own `GITHUB_TOKEN`. It works for Python projects.
+
+## Use it on your repository
+
+Add `.github/workflows/bugtrail-triage.yml`:
+
+```yaml
+name: BugTrail triage
+on:
+  issues:
+    types: [opened, reopened]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # git history feeds the CO_CHANGED and MODIFIED edges
+      - uses: zz75da/bugtrail/action@main
+```
+
+Inputs (all optional):
+
+| Input | Default | Meaning |
+|---|---|---|
+| `issue-number` | the triggering issue | Issue to triage |
+| `repo-path` | `.` | Checkout to index (needs full history) |
+| `embed` | `true` | Vector search too (CPU model, ~70 MB, cached); `false` = BM25 + graph only |
+| `comment` | `true` | `false` writes the comment to the job summary only (dry run) |
+| `token` | `github.token` | Token used to comment |
+
+Try it without commenting first: set `comment: "false"` and read the job summary.
+
+## Cost and speed
+
+On psf/requests (local measurement, a 2.3 MB store): indexing takes ~45 s, of which
+~33 s is git history; triage takes under a second once the model is loaded. The store is
+cached per commit, so issues opened before the next push reuse it.
+
+## Security
+
+- The issue title and body are untrusted input. They reach the script through
+  environment variables, never through `${{ }}` inside `run:`, so a crafted title can't
+  inject shell commands.
+- The comment renders graph data only: names, paths and commit subjects from your own
+  repository, escaped (no table-breaking pipes, no HTML, no `@` mentions). The issue text
+  is never echoed back.
+- Permissions: `contents: read` and `issues: write`.
+
+## Limits
+
+- Python only (the indexer parses Python ASTs).
+- The ranking is measured on SWE-bench-style issues (see [results.md](results.md));
+  traceback-frame seeding (D33) is **not** measured.
+- Big repositories take longer to index on the first run of each commit.
+
+## Run the same thing locally
+
+```powershell
+uv run bugtrail index path\to\repo --db data\repo.rl --name repo --url https://github.com/you/repo
+uv run bugtrail triage --issue-file issue.md --db data\repo.rl --format markdown
+```
+
+(macOS/Linux: same commands with `/` in paths.)

@@ -1,0 +1,20 @@
+# BugTrail triages its own new issues (dogfooding the action in ./action).
+# To use it on another Python repository, copy docs/github_action.md's workflow.
+name: BugTrail triage
+
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git history feeds the CO_CHANGED and MODIFIED edges
+      - uses: ./action

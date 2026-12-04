@@ -34,6 +34,7 @@ from bugtrail.triage import (
     TriageInputError,
     compact,
     fetch_github_issue,
+    render_markdown,
     render_text,
     triage,
 )
@@ -85,7 +86,10 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--tests", type=int, default=8, help="number of tests to run (default 8)")
     fmt = t.add_mutually_exclusive_group()
     fmt.add_argument(
-        "--format", choices=["text", "json", "mermaid"], default="text", help="output format"
+        "--format",
+        choices=["text", "json", "mermaid", "markdown"],
+        default="text",
+        help="output format (markdown: a GitHub comment)",
     )
     fmt.add_argument("--json", action="store_true", help="same as --format json")
     t.add_argument(
@@ -99,6 +103,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     d = sub.add_parser("describe", help="commands, options, exit codes and the triage JSON schema")
     d.add_argument("--json", action="store_true", help="machine-readable output")
+
+    ix = sub.add_parser(
+        "index",
+        help="build a Relate store from a git repository (code, tests, history, embeddings)",
+    )
+    ix.add_argument("repo", help="path to a git checkout of a Python project")
+    ix.add_argument("--db", required=True, help="store to create, e.g. .bugtrail/store.rl")
+    ix.add_argument("--name", help="repo name in the graph (default: folder name)")
+    ix.add_argument("--url", default="", help="repo URL, e.g. https://github.com/psf/requests")
+    ix.add_argument("--commit", default="HEAD", help="revision to index (default HEAD)")
+    ix.add_argument("--no-embed", action="store_true", help="skip embeddings (no vector search)")
 
     ic = sub.add_parser(
         "install-claude",
@@ -203,6 +218,8 @@ def cmd_triage(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=indent, separators=sep, ensure_ascii=False))
     elif fmt == "mermaid":
         print(result.get("mermaid") or compact(result, 10**9).get("mermaid", ""))
+    elif fmt == "markdown":
+        print(render_markdown(result))
     else:
         print(render_text(result))
     return EXIT_OK if result["suspects"] else EXIT_EMPTY
@@ -368,6 +385,26 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return EXIT_DOCTOR if failed else EXIT_OK
 
 
+# ---------------------------------------------------------------- index
+
+
+def cmd_index(args: argparse.Namespace) -> int:
+    from bugtrail.ingest.__main__ import main as ingest_main
+
+    argv = [args.repo, "--db", args.db, "--commit", args.commit, "--url", args.url]
+    if args.name:
+        argv += ["--name", args.name]
+    if args.no_embed:
+        argv.append("--no-embed")
+    Path(args.db).parent.mkdir(parents=True, exist_ok=True)
+    try:
+        ingest_main(argv)
+    except Exception as e:  # noqa: BLE001 (report, with the stable exit code)
+        print(f"bugtrail: input error: cannot index {args.repo}: {e}", file=sys.stderr)
+        return EXIT_INPUT
+    return EXIT_OK
+
+
 # ---------------------------------------------------------------- install-claude
 
 
@@ -448,6 +485,7 @@ def main(argv: list[str] | None = None) -> int:
         "describe": cmd_describe,
         "doctor": cmd_doctor,
         "install-claude": cmd_install_claude,
+        "index": cmd_index,
     }
     return handlers[args.command](args)
 

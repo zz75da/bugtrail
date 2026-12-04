@@ -238,6 +238,53 @@ def test_cli_budget_and_mermaid(db: Path, capsys: pytest.CaptureFixture[str]) ->
     assert out.startswith("flowchart LR")
 
 
+def test_cli_markdown_comment_never_echoes_the_issue(
+    db: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    issue = tmp_path / "issue.md"
+    issue.write_text("make_request breaks @maintainer <img src=x> SECRET-MARKER\n" + TRACEBACK)
+    code, out = _run(
+        capsys,
+        "triage",
+        "--issue-file",
+        str(issue),
+        "--db",
+        str(db),
+        "--hash-embedder",
+        "--format",
+        "markdown",
+    )
+    assert code == cli.EXIT_OK
+    assert out.startswith("### BugTrail triage")
+    assert "| # | Function | Where | Why |" in out and "```mermaid" in out
+    assert "SECRET-MARKER" not in out and "@maintainer" not in out and "<img" not in out
+
+
+def test_markdown_cells_are_escaped() -> None:
+    from bugtrail.triage import _md
+
+    assert _md("a|b <x> @me") == "a\\|b &lt;x&gt; @​me"
+
+
+def test_cli_index_forwards_arguments(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import bugtrail.ingest.__main__ as ingest
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(ingest, "main", lambda argv: seen.append(argv))
+    db = tmp_path / "sub" / "s.rl"
+    code, _ = _run(capsys, "index", "repo", "--db", str(db), "--name", "r", "--no-embed")
+    assert code == cli.EXIT_OK and db.parent.is_dir()
+    assert seen[0][:3] == ["repo", "--db", str(db)] and "--no-embed" in seen[0]
+
+    def boom(argv: list[str]) -> None:
+        raise RuntimeError("not a git repository")
+
+    monkeypatch.setattr(ingest, "main", boom)
+    assert _run(capsys, "index", "repo", "--db", str(db))[0] == cli.EXIT_INPUT
+
+
 def test_cli_traceback_file_and_stdin(
     db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -264,7 +311,13 @@ def test_cli_exit_codes(db: Path, tmp_path: Path, capsys: pytest.CaptureFixture[
 def test_describe_lists_every_option_and_exit_code(capsys: pytest.CaptureFixture[str]) -> None:
     code, out = _run(capsys, "describe", "--json")
     d = json.loads(out)
-    assert code == 0 and set(d["commands"]) == {"triage", "describe", "doctor", "install-claude"}
+    assert code == 0 and set(d["commands"]) == {
+        "triage",
+        "describe",
+        "doctor",
+        "install-claude",
+        "index",
+    }
     names = {o["name"] for o in d["commands"]["triage"]["options"]}
     assert {"input", "--json", "--budget-tokens", "--traceback", "--db", "--format"} <= names
     assert "--hash-embedder" not in names  # test-only option stays hidden
