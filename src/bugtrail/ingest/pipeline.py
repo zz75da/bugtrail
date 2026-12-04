@@ -12,6 +12,7 @@ from pathlib import Path
 import relate
 
 from bugtrail.ingest.ast_parser import ParsedRepo, parse_repo, parse_sources
+from bugtrail.ingest.commit_index import index_commits
 from bugtrail.ingest.embed import Embedder, function_text
 from bugtrail.ingest.git_history import (
     DEFAULT_MAX_COMMITS,
@@ -126,6 +127,8 @@ def build_store(
     t = time.perf_counter()
     with relate.connect(str(db)) as conn:
         load(conn, parsed, repo=name, url=url, commit=sha, history=history, embeddings=embeddings)
+        if embedder is not None and history is not None:
+            index_commits(conn, embedder)  # past-fix memory: commit full-text + vector
         stats = graph_stats(conn)
     timings["load"] = time.perf_counter() - t
     if compact:

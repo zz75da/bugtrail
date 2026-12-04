@@ -47,7 +47,8 @@ benchmark's rules.
   - With `w = 0` (the default), nothing runs, and `hybrid_mentions` is byte-for-byte the
     frozen system.
 
-Frozen things that do not change: `data/eval_config.json`, `data/eval_config_p6.json`,
+Frozen things that do not change: `data/eval_config.json`, `data/eval_config_p6.json`
+(the frozen benchmark's config),
 the published runs and their numbers, and the triage default ranking (unless the decision
 rule in §5 says otherwise, and then only through a new config file).
 
@@ -64,8 +65,9 @@ H0: no difference (paired, same bugs).
 
 - **Split:** `dev6` (68 bugs from repos disjoint from the frozen split; Phase 6 dev set).
   The frozen `fresh` split is not opened for tuning.
-- **Base:** `hybrid_mentions` with the frozen weights and file mode (`sum3`,
-  `mention_fn = 1.0`, `mention_file = 0.3`, no expansion).
+- **Base:** `hybrid_mentions` exactly as in the frozen run `runs/20261203-192417-fresh`
+  (`data/eval_config_p6.json`): file mode `wtop3`, `mention_fn = 0.5`,
+  `mention_file = 0.3`, no expansion, production code only.
 - **Grid (24 variants + baseline):**
   - `w` in {0.1, 0.25, 0.5, 1.0};
   - `C` in {3, 5, 10};

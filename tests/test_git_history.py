@@ -9,6 +9,7 @@ import pytest
 import relate
 
 from bugtrail.ingest.ast_parser import parse_sources
+from bugtrail.ingest.commit_index import upgrade_store
 from bugtrail.ingest.embed import HashEmbedder
 from bugtrail.ingest.git_history import (
     assert_no_leakage,
@@ -18,6 +19,7 @@ from bugtrail.ingest.git_history import (
     read_tree,
 )
 from bugtrail.ingest.pipeline import build_store
+from bugtrail.retrieval.past_fixes import similar_commits
 
 V1 = """\
 def load(path):
@@ -144,3 +146,24 @@ def test_mass_edits_are_dropped(tmp_path: Path) -> None:
     parsed = parse_sources(read_tree(repo, base))
     h = read_history(repo, base, parsed)
     assert h.mass_edits == 2 and h.commits == []
+
+
+def test_past_fix_memory_never_sees_the_future_fix(
+    gitrepo: tuple[Path, list[str]], tmp_path: Path
+) -> None:
+    """Commit search runs over stored commits only: the fix after base can't be returned,
+    and the upgrade step re-checks every stored sha against base_commit."""
+    repo, shas = gitrepo
+    db = tmp_path / "pf.rl"
+    build_store(repo, db, "g", commit=shas[2], embedder=HashEmbedder())
+    emb = HashEmbedder()
+    assert upgrade_store(db, emb, repo, shas[2]) == 0  # built with the indexes already
+    with relate.connect(str(db), read_only=True) as c:
+        q = "fix save the future fix"
+        found = similar_commits(c, "g", q, 10, vector=emb.embed_query(q))
+    assert found and shas[3] not in {f.sha for f in found}
+    assert {f.sha for f in found} <= set(shas[:3])
+    strip = next(f for f in found if f.message == "strip input")
+    assert {q for q, _ in strip.functions} == {"app.load", "app.parse"}
+    with pytest.raises(AssertionError, match="leakage"):
+        upgrade_store(db, emb, repo, shas[0])  # commits 2 and 3 are not ancestors of commit 1

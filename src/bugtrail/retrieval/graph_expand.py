@@ -22,6 +22,7 @@ from bugtrail.ingest.embed import Embedder
 from bugtrail.retrieval.base import Hit
 from bugtrail.retrieval.hybrid import HybridRetriever
 from bugtrail.retrieval.mentions import resolve_mentions
+from bugtrail.retrieval.past_fixes import seed_bonuses, similar_commits
 
 Q_NEIGHBORS = """
 UNWIND $qs AS q
@@ -47,6 +48,10 @@ class GraphWeights:
     mention_fn: float = 1.0  # seed bonus: the issue names this function (`Session.request`)
     mention_file: float = 0.3  # seed bonus: the issue names this function's file or module
     expand: bool = True  # False = mention seeds + hybrid only (ablation: no edge traversal)
+    # past-fix memory (docs/past_fix_memory_design.md): 0 = off, the frozen behaviour
+    past_fix: float = 0.0  # seed bonus x similarity of a past commit that modified the function
+    past_fix_commits: int = 5  # how many similar past commits
+    past_fix_norm: float = 0.0  # bonus / (functions the commit modified) ** norm
 
 
 @dataclass
@@ -137,6 +142,25 @@ class GraphExpandRetriever:
                 n.seed_path = path
             n.seed += bonus
 
+    def _add_past_fixes(self, nodes: dict[str, _Node], query: str) -> None:
+        """Seeds from functions that similar past commits modified (off when past_fix = 0)."""
+        if self.w.past_fix <= 0:
+            return
+        commits = similar_commits(
+            self.conn,
+            self.repo,
+            query,
+            self.w.past_fix_commits,
+            vector=self.hybrid.embedder.embed_query(query),
+        )
+        for qname, (bonus, file, path) in seed_bonuses(
+            commits, self.w.past_fix, self.w.past_fix_norm
+        ).items():
+            n = nodes.setdefault(qname, _Node(file, False))
+            if bonus >= n.seed:
+                n.seed_path = path
+            n.seed += bonus
+
     def retrieve(self, query: str, k: int = 10) -> list[Hit]:
         seeds = self.hybrid.search(query, self.w.seeds)
         nodes: dict[str, _Node] = {}
@@ -146,6 +170,7 @@ class GraphExpandRetriever:
             n.seed_path = ["query", "+".join(r["ranks"]), r["qname"]]
             nodes[r["qname"]] = n
         self._add_mentions(nodes, query)
+        self._add_past_fixes(nodes, query)
         if not nodes:
             return []
 
