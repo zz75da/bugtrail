@@ -13,6 +13,9 @@ __pycache__/
 dist/
 build/
 
+# Browser demo dependencies
+node_modules/
+
 # Secrets
 .env
 

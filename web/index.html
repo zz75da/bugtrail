@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BugTrail: triage a bug report in your browser</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+</head>
+<body>
+<header>
+  <div>
+    <h1>BugTrail</h1>
+    <p class="tag">Triage a bug report before anyone reproduces it. Runs entirely in your browser
+      on <a href="https://www.npmjs.com/package/@relate/relate-wasm">Relate's WebAssembly engine</a>.</p>
+  </div>
+  <div id="status" class="status">Starting Relate...</div>
+</header>
+
+<main>
+  <section class="input card">
+    <h2>1. A bug report</h2>
+    <div class="samples" id="samples"></div>
+    <textarea id="issue" rows="10" placeholder="Paste an issue for psf/requests (text, and a traceback if you have one)"></textarea>
+    <div class="row">
+      <button id="go" disabled>Triage</button>
+      <span id="mode" class="muted"></span>
+    </div>
+    <p class="muted small">The graph is psf/requests at a pinned commit. Samples come with a precomputed
+      query embedding, so they run the full hybrid search (BM25 + vector, fused in Cypher). Pasted text uses
+      full-text search: no embedding model ships to the browser.</p>
+  </section>
+
+  <section class="results card" id="results" hidden>
+    <h2>2. Next actions</h2>
+    <ol id="actions"></ol>
+    <div class="grid">
+      <div>
+        <h3>Suspects</h3>
+        <ol id="suspects" class="suspects"></ol>
+      </div>
+      <div>
+        <h3>Tests to run</h3>
+        <ul id="tests" class="tests"></ul>
+        <div class="cmd"><code id="pytest"></code><button id="copy" class="small-btn">Copy</button></div>
+        <h3>Recent commits on the suspects</h3>
+        <ul id="commits" class="plain"></ul>
+        <h3>Usually changes with these</h3>
+        <ul id="cochange" class="plain"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="graph card" id="graphcard" hidden>
+    <h2>3. Evidence graph <span class="muted small">click a node to walk to its neighbours (next_hop)</span></h2>
+    <div class="graphwrap">
+      <div id="cy"></div>
+      <aside id="hop"><p class="muted">Click a function, file or commit.</p></aside>
+    </div>
+  </section>
+
+  <section class="cypher card">
+    <h2>4. The Cypher that ran <span class="muted small" id="qsum"></span></h2>
+    <div id="log"></div>
+    <details>
+      <summary>Run your own read-only Cypher</summary>
+      <textarea id="userq" rows="4">MATCH (f:Function) WHERE f.is_test = false
+RETURN f.qname AS function, f.change_count AS changes
+ORDER BY changes DESC LIMIT 10</textarea>
+      <button id="runq">Run</button>
+      <pre id="userout"></pre>
+    </details>
+  </section>
+</main>
+
+<footer class="muted small">
+  BugTrail · Relate by Neo4j hackathon · <a href="https://github.com/zz75da/bugtrail">source</a> ·
+  no LLM, no server, 0 EUR. Commit authors appear only as hashes.
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
