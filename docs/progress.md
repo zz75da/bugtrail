@@ -34,7 +34,11 @@ once steps 1–3 are done.
    add the entry, open the PR). Add the video link if you have it.
 6. **Submit on Devpost**, using `docs/devpost_submission.md`: title, tagline, the text
    sections, the Built-with tags, and the gallery in the listed order. Paste the video link.
-   The submission stays editable until the deadline.
+   - **Not verified:** whether a submitted entry stays editable. Devpost refuses automated
+     reads (HTTP 403), so check <https://relate.devpost.com/rules> yourself.
+   - Per Neo4j's announcement, the deadline is **Fri Dec 11, 6 PM Pacific** (03:00 CET on
+     Dec 12). Submitting on Dec 9 leaves two days of margin.
+   - Fill in every field before pressing submit, as if it could not be changed afterwards.
 7. Optional: send the Relate feedback drafts (`docs/relate_notes.md` → "Feedback to send",
    #1–#4) with `relate agent-feedback`, after reviewing them.
 

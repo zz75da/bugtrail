@@ -50,6 +50,51 @@ Inputs (all optional):
 
 Try it without commenting first: set `comment: "false"` and read the job summary.
 
+### While the BugTrail repository is private
+
+`uses: zz75da/bugtrail/action@main` needs a public BugTrail repository. A fork of a public
+project (such as psf/requests) is public, and it can't load an action from a private
+repository.
+
+Until BugTrail is public, check BugTrail out with a read-only token and use the action
+from a local path. The project goes into its own folder (`target/`), because the indexer
+reads every `.py` file under the folder it's given.
+
+```yaml
+name: BugTrail triage
+on:
+  issues:
+    types: [opened, reopened]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: target
+          fetch-depth: 0   # git history feeds the CO_CHANGED and MODIFIED edges
+      - uses: actions/checkout@v4
+        with:
+          repository: zz75da/bugtrail
+          token: ${{ secrets.BUGTRAIL_REPO_TOKEN }}
+          path: bugtrail-src
+      - uses: ./bugtrail-src/action
+        with:
+          repo-path: target
+```
+
+`BUGTRAIL_REPO_TOKEN` is a fine-grained personal access token with these settings:
+
+- repository access: only `zz75da/bugtrail`;
+- permissions: Contents read-only;
+- a short expiry.
+
+Once BugTrail is public, switch to the short workflow above and delete the secret and the
+token.
+
 ## Cost and speed
 
 On psf/requests (local measurement, a 2.3 MB store): indexing takes ~45 s, of which

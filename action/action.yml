@@ -9,16 +9,16 @@ branding:
 
 inputs:
   issue-number:
-    description: Issue to triage (default: the issue that triggered the workflow)
+    description: "Issue to triage (default: the issue that triggered the workflow)"
     default: ${{ github.event.issue.number }}
   repo-path:
-    description: Checkout of the project to index (needs full history, fetch-depth 0)
+    description: "Checkout of the project to index (needs full history, fetch-depth 0)"
     default: .
   embed:
     description: "Use vector search too (downloads a ~70 MB CPU model once, cached)"
     default: "true"
   comment:
-    description: Post the comment (false = only write it to the job summary)
+    description: "Post the comment (false = only write it to the job summary)"
     default: "true"
   token:
     description: Token used to comment

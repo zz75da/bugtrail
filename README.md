@@ -273,16 +273,28 @@ agent ran on a local Ollama model. `BudgetGuard` caps any paid call at 1 € (ne
 
 ## AI assistance, data and licenses
 
-- **AI assistance (disclosure).** BugTrail was built with Claude Code (Anthropic), which
-  wrote much of the code, tests and docs under the author's direction and review. The
-  shipped product uses no LLM: suspects, "why" sentences and next actions are templates over
-  graph paths. The optional agent mode uses a local model.
+- **Built during the contest.** There is no pre-existing code. Everything in this
+  repository was written from December 2, 2026, inside the submission period. The git
+  history shows it: the first commit is `c94d51c`, on 2026-12-02.
+- **AI assistance (disclosure).**
+  - *Building:* BugTrail was built with Claude Code (Anthropic), which wrote much of the
+    code, tests and docs under the author's direction and review.
+  - *Runtime:* the shipped product uses no LLM. Suspects, "why" sentences and next actions
+    are templates over graph paths. The only model is a local embedding model (bge-small,
+    CPU).
+  - *Optional agent mode* (off by default) runs a local qwen3 model through Ollama. No
+    hosted LLM is called.
+- **Open-source libraries.** relate-db and `@relate/relate-wasm`, fastembed, FastMCP,
+  LangGraph (optional agent), cytoscape.js and the Inter / JetBrains Mono fonts. All are
+  listed with their licenses in [NOTICE](NOTICE) and `pyproject.toml`.
 - **Licenses.** BugTrail is Apache-2.0. [NOTICE](NOTICE) lists third-party material:
   - Relate WASM (Apache-2.0), cytoscape (MIT) and the fonts (OFL-1.1), vendored in
     `web/vendor/`;
-  - the SWE-bench data (MIT);
-  - psf/requests (Apache-2.0), pytest (MIT) and flask (BSD-3-Clause), from which the
-    stores are built.
+  - the SWE-bench data (MIT): benchmark issues, base commits and gold patches;
+  - third-party code inside the stores: the demo store holds psf/requests (Apache-2.0);
+    the evaluation stores, built locally and not committed, hold requests, pytest (MIT) and
+    flask (BSD-3-Clause), plus marshmallow, astroid and fastapi for the dev set;
+  - a few public psf/requests issue texts, used as demo inputs.
 - **Personal data.** None stored: commit authors are a hash of their email, and the
   browser keeps fetched issues in memory only.
 - **Relate feedback.** What we found while building is written up, with repros, in

@@ -1,5 +1,22 @@
 # Devpost submission (draft)
 
+**Deadline:** Friday, December 11, 2026, 6 PM Pacific (03:00 CET on Dec 12). This comes
+from Neo4j's announcement; the Devpost rules page could not be read automatically.
+**Before relying on it, check on <https://relate.devpost.com/rules>:**
+
+- the exact deadline;
+- whether a submitted entry can still be edited, and until when.
+
+The announcement asks for:
+
+- a project description that explains the use case;
+- a public GitHub repo with a README showing how to set it up;
+- a demo video of 1–2 minutes (a screen share is fine).
+
+Judging criteria, weighted equally: creativity, usefulness, completeness, clarity,
+effective use of connected context, and how fully the entry uses AI and agentic
+capabilities.
+
 **Title:** BugTrail
 
 **Tagline:** Report-time bug triage on a Relate graph. At least one fixed file in the top 5
@@ -107,7 +124,27 @@ Enter these one at a time in the "Built with" field:
 `webassembly` · `mcp` · `claude-code` · `fastembed` · `cytoscape.js` · `github-actions` ·
 `github-pages` · `swe-bench` · `uv`
 
-Built with the help of Claude Code. The README discloses this.
+Optional agent mode, if you want to tag it: `ollama` · `langgraph`.
+
+## Originality and disclosure (paste into the description)
+
+- **New work.** There is no pre-existing code. Everything was written from December 2,
+  2026, inside the submission period. The git history shows it: the first commit is
+  `c94d51c`, on 2026-12-02.
+- **AI assistance.**
+  - *Building:* BugTrail was built with Claude Code (Anthropic), under my direction and
+    review.
+  - *Runtime:* there is no hosted LLM. Triage is templates over graph paths, plus a local
+    embedding model (bge-small, CPU).
+  - An optional, off-by-default agent mode runs a local qwen3 model via Ollama.
+- **Open-source libraries.** relate-db, `@relate/relate-wasm`, fastembed, FastMCP,
+  LangGraph (optional), cytoscape.js, Inter and JetBrains Mono. Licenses are in NOTICE.
+- **Data.**
+  - SWE-bench (MIT) for the benchmark.
+  - The stores hold third-party code: psf/requests (Apache-2.0) in the committed demo
+    store; requests, pytest (MIT) and flask (BSD-3-Clause) in the local evaluation stores.
+  - A few public psf/requests issue texts are used as demo inputs.
+  - All listed in NOTICE.
 
 ## Gallery (upload in this order)
 
