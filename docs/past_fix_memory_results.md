@@ -77,15 +77,27 @@ Full tables (every metric × scope): the run's `results.md`.
   The frozen ranking has it nowhere in the top 10; its file ranks #4.
 - **In the bug's own store** (history cut at its base commit):
   - the 4th of the 5 most similar older commits is "Handle socket errors in iter_content"
-    (9eab9f74, 2014-07-24, six days before the issue), which **modified
-    `Response.iter_content`**;
+    (9eab9f74, 2014-07-24), which **modified `Response.iter_content`**;
   - so this bug is in the 58-bug coverage upper bound.
+- **Dates, checked on 2026-12-04 (after the run):**
+  - SWE-bench's `created_at` (2014-07-30) is when the fix PR #2153 was opened. The PR
+    says "closes #2045".
+  - Issue #2045 was filed on **2014-05-16**, ten weeks before 9eab9f74.
+  - So the commit was made while the issue was open, on the function the final fix changed.
+    It is in the bug's store because the store stops at the PR's base commit, as SWE-bench
+    defines the task. A triager on the day of the report could not have seen it.
+  - On the demo graph cut at 2014-05-16 the panel is empty, because that graph's history
+    starts on 2014-05-26.
+  - **The same holds for the whole run:** the eval stores (and the 58-bug upper bound) can
+    contain commits made between a report and its fix PR. The ranking code is in the same
+    position (it sees code at the PR's base commit), which is standard for SWE-bench. It
+    doesn't change the decision: the seeds stay off either way.
 - **The seed weight chosen on dev (0.1) is too small to lift `iter_content` into the top
   10.** The ranking didn't change for this bug.
 - **The panel is where it helps.** A reader of the triage sees issue → "Handle socket
   errors in iter_content" → MODIFIED → `Response.iter_content`. The browser demo uses this
   bug as "a case where past fixes found what search missed" (same commit, same function,
-  on the demo graph, cut at the issue date).
+  on the demo graph, cut at the fix PR's date, labelled as such).
 
 ## Protocol notes
 

@@ -15,6 +15,7 @@ Code graphs and derived data
   (https://github.com/psf/requests), Apache-2.0. They hold function names, signatures,
   first docstring lines, the call/test/co-change graph and commit subject lines. The store
   also holds function code. Commit authors are stored only as a hash of their email.
+  The Python package (wheel) ships a copy of data/bugtrail.rl as bugtrail/demo/bugtrail.rl.
 - Evaluation stores (built locally into cache/, not committed) come from psf/requests
   (Apache-2.0), pytest-dev/pytest (MIT), pallets/flask (BSD-3-Clause) and, for the dev set,
   marshmallow-code/marshmallow (MIT), pylint-dev/astroid (LGPL-2.1) and
@@ -26,6 +27,10 @@ Benchmarks
   commit, creation date, problem statement and gold patch.
 - web/data/benchmark.json holds per-bug results of the frozen benchmark run and, for the
   psf/requests bugs, their problem statements.
+- data/issues/*.md and web/data/samples.json hold the text of a few public psf/requests
+  GitHub issues (the SWE-bench problem statements, and issue #6643 as fetched from the
+  GitHub API), used as demo inputs. They belong to their authors and are quoted for
+  demonstration only.
 
 Embeddings
 - BAAI/bge-small-en-v1.5 (MIT), run locally with fastembed (Apache-2.0). Vectors of

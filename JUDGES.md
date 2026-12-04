@@ -1,0 +1,169 @@
+# BugTrail in 5 minutes (for judges)
+
+Each step is copy-paste. Windows PowerShell first; macOS/Linux lines are given where they
+differ. Nothing here needs an API key, an account or money: no LLM runs, and the only model
+is a local embedding model (bge-small, CPU).
+
+| Step | Time | What you see |
+|---|---|---|
+| [0. Install uv and Relate](#0-install-uv-and-relate-once) | 1 min | two single-binary installers |
+| [1. Triage a real issue with uvx](#1-triage-a-real-issue-with-uvx) | 1 min | suspects, tests to run, a similar past fix |
+| [2. Open the store with the Relate CLI](#2-open-the-store-with-the-relate-cli) | 1 min | 3 Cypher queries, including the past-fix path |
+| [3. The browser demo](#3-the-browser-demo) | 1 min | Relate in WebAssembly, no install |
+| [4. From Claude Code](#4-from-claude-code) | 1 min | two MCP servers on the same store |
+
+## 0. Install uv and Relate (once)
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+powershell -ExecutionPolicy ByPass -c "irm https://relatedb.ai/install.ps1 | iex"
+```
+
+macOS/Linux:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+curl -sSfL https://relatedb.ai/install.sh | bash
+```
+
+Open a new terminal afterwards, so both are on PATH. Relate is only needed for steps 2 and 4.
+
+## 1. Triage a real issue with uvx
+
+The issue is psf/requests #2045, "Uncaught socket.timeout during post". It is
+SWE-bench `psf__requests-2153`, one of the 150 benchmark bugs.
+
+```powershell
+uvx --from git+https://github.com/zz75da/bugtrail bugtrail triage https://github.com/psf/requests/issues/2045 --before 2014-07-30
+```
+
+- **First run:** about 2 minutes, because uv builds BugTrail and downloads the embedding model
+  (about 70 MB). Later runs take a few seconds.
+- **Which graph:** BugTrail ships a demo graph of psf/requests inside the package and uses it
+  from any folder. It notes that on stderr and writes nothing into your folder.
+- **Why `--before 2014-07-30`:** "Similar past fixes" only shows commits older than this
+  date.
+  - It is the date of the fix PR (#2153), which is also the date SWE-bench uses.
+  - Without the flag, BugTrail cuts at the issue's own date (2014-05-16). The demo graph's
+    history starts on 2014-05-26, so that section would be empty.
+
+What to look for in the output:
+
+- **SUSPECTS.** Each suspect comes with a `path:` line: the evidence, such as
+  `query -[bm25#4+vector#7]->` or a traceback frame. For this bug, search does **not** find
+  the real fix (`Response.iter_content`) in the top 5. That is a miss, shown as one.
+- **TESTS TO RUN.** A ready `pytest` command.
+- **SIMILAR PAST FIXES.** `9eab9f7415 2014-07-24 Handle socket errors in iter_content`, with
+  `issue -> 9eab9f74 -> MODIFIED Response.iter_content`. That is the function the real fix
+  changed.
+  - This commit was made while the issue was open, ten weeks after it was filed.
+  - So it shows what the panel is for (an earlier change to the same code), not a forecast.
+  - Measured as a ranking signal, past fixes were not significant (Holm p = 0.58). They are
+    evidence only: [past_fix_memory_results.md](docs/past_fix_memory_results.md).
+
+Try `--format json` (stable schema, `bugtrail describe`) or `--format markdown` (the GitHub
+bot's comment).
+
+## 2. Open the store with the Relate CLI
+
+The store is one file, `data/bugtrail.rl`, committed in the repo:
+
+```powershell
+git clone https://github.com/zz75da/bugtrail
+cd bugtrail
+```
+
+**a. What is in the graph:**
+
+```powershell
+relate query --database data/bugtrail.rl "MATCH (n) RETURN labels(n)[0] AS label, count(*) AS n ORDER BY n DESC"
+```
+
+Expected: 638 `Function`, 603 `Commit`, 78 `Class`, 37 `File`, 1 `Repo`.
+
+**b. The tests that cover the function the fix changed** (TESTS edges come from the AST):
+
+```powershell
+relate query --database data/bugtrail.rl "MATCH (t:Function)-[:TESTS]->(f:Function {qname: 'requests.models.Response.iter_content'}) RETURN t.qname AS test"
+```
+
+Expected: 4 tests, including `test_iter_content_wraps_exceptions`.
+
+**c. The past-fix path:** full-text search over commit messages, cut at a date, then one
+MODIFIED hop:
+
+```powershell
+relate query --database data/bugtrail.rl "MATCH (c:Commit) SEARCH c IN (FULLTEXT INDEX commit_text FOR 'socket timeout exception' LIMIT 20) SCORE AS s WITH c, s WHERE c.date < '2014-07-30' MATCH (c)-[:MODIFIED]->(f:Function) RETURN substring(c.sha, 0, 8) AS sha, substring(c.date, 0, 10) AS date, f.qname AS modified, round(s, 2) AS score ORDER BY score DESC LIMIT 8"
+```
+
+Expected: `9eab9f74`, `2014-07-24`, `requests.models.Response.iter_content`.
+
+- The `@910` and `@914` rows are the nested `generate` definitions inside it.
+- BugTrail's own query fuses this with a VECTOR index over the same messages (RRF, in one
+  statement). See `Q_COMMITS_HYBRID` in
+  [past_fixes.py](src/bugtrail/retrieval/past_fixes.py).
+
+The same queries work in `relate` without arguments (the interactive shell). The commands
+are the same in bash and zsh.
+
+## 3. The browser demo
+
+Open <https://zz75da.github.io/bugtrail/>. Nothing is installed and there is no server:
+`@relate/relate-wasm` runs the same Cypher in a web worker.
+
+Without Pages, from the clone:
+
+```powershell
+uv run python -m http.server 8080 --directory web
+```
+
+Then open <http://localhost:8080>.
+
+1. Click **Auth from URL**. The fix, `get_auth_from_url`, is suspect #1. Click a node to see
+   `next_hop`: only the edges the store really has.
+2. Click **Socket timeout (past fix)**. This is the bug from step 1:
+   - the red bar shows the fix is not in the top 5;
+   - **Similar past fixes** shows the same commit and the "changed the fixed function"
+     badge;
+   - the card states the date cut and that it is the fix PR's date.
+3. Open the **Benchmark** tab: the 37 psf/requests bugs of the 150, misses included.
+   - Any row re-runs live in the browser.
+   - A parity test checks that the browser ranks like Python on all 37 bugs.
+4. Open **Under the hood**: every Cypher statement that ran, with rows and timings.
+
+## 4. From Claude Code
+
+In the clone, the repo's `.mcp.json` starts two servers on the same store:
+
+- `bugtrail`: 12 tools, including `triage`, `next_hop` and `explain_path`;
+- `relate`: Relate's own server, `relate serve --mcp stdio --read-only --safe`.
+
+```powershell
+uv run bugtrail install-claude
+claude
+```
+
+`install-claude` writes the absolute `relate` path into `.mcp.json` if `relate` is not on
+PATH, and installs the Relate skill (`relate skill install --agent claude-code`). Approve the
+two project servers when asked. `/mcp` lists them.
+
+Then ask:
+
+> Triage https://github.com/psf/requests/issues/6643 with bugtrail, then use next_hop from
+> the top suspect. Is there a test that covers it?
+
+Then, using Relate's own server:
+
+> With the relate server, show the 5 most-changed non-test functions.
+
+More prompts and the expected answers: [docs/claude_code_demo.md](docs/claude_code_demo.md).
+
+## Where the claims are checked
+
+| Claim | Evidence |
+|---|---|
+| At least one fixed file in the top 5: 90% [85, 95] of 150 issues. All fixed files: 75% [67, 81]. | [docs/results.md](docs/results.md), pre-registered and frozen |
+| What didn't work (graph re-ranking, a local LLM agent, graph test selection) | README "What didn't work", [docs/decisions.md](docs/decisions.md) |
+| Past fixes: a hint, not a result | [docs/past_fix_memory_results.md](docs/past_fix_memory_results.md) |
+| No leakage from the future | `tests/test_git_history.py`; history is cut at each bug's base commit |
+| Browser = Python | `npm test --prefix web` (parity on 37 bugs) |

@@ -354,8 +354,9 @@ def default_samples() -> list[dict[str, Any]]:
             },
         }
     )
-    # Past-fix example (D43): the frozen ranking missed this fix (not in the top 10); the
-    # most similar commit older than the issue modified the function the fix changed.
+    # Past-fix example (D43): the frozen ranking missed this fix (not in the top 10); one of
+    # the similar commits older than the fix PR (SWE-bench's created_at) modified the function
+    # the fix changed. The GitHub issue (#2045, 2014-05-16) is older than that commit.
     pf = frozen.get(PAST_FIX_BENCH, {})
     title, _, body = fresh[PAST_FIX_BENCH]["problem_statement"].partition("\n")
     samples.append(

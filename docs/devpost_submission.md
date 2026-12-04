@@ -74,8 +74,8 @@ configs were frozen before each run, with paired tests, CIs and Holm correction.
 - **Past-fix memory:** pre-registered, one run: as ranking seeds it is a hint, not a result (file MRR +0.006
 [−0.008, +0.022], not significant), so it ships as an evidence panel. For 58 of 150 bugs,
 a similar past commit modified a function the fix changed (an upper bound). For psf__requests-2153,
-search misses the fix, but the panel shows the six-days-older commit that changed the
-same function.
+search misses the fix, but on the benchmark's snapshot the panel shows an earlier commit on
+the same function, made while the issue was open.
 
 ## Challenges
 
@@ -96,10 +96,33 @@ same function.
 
 - Other languages (tree-sitter).
 - Commit bodies and PR descriptions in the past-fix memory.
-- Relate's git-to-graph extension as a file-level cross-check.
+- Report-dated history for benchmarks. SWE-bench snapshots the repo at the fix PR, which can
+  be weeks after the report.
 
-## Built with
+## Built with (Devpost tags)
 
-relate-db 1.5 (Python), @relate/relate-wasm, Cypher, Python, fastembed (bge-small),
-MCP (FastMCP), cytoscape.js, GitHub Actions, SWE-bench. Built with Claude Code
-(disclosed in the README).
+Enter these one at a time in the "Built with" field:
+
+`relate` · `relate-db` · `relate-wasm` · `cypher` · `python` · `javascript` ·
+`webassembly` · `mcp` · `claude-code` · `fastembed` · `cytoscape.js` · `github-actions` ·
+`github-pages` · `swe-bench` · `uv`
+
+Built with the help of Claude Code. The README discloses this.
+
+## Gallery (upload in this order)
+
+Devpost shows the first image as the thumbnail. All the files are in `docs/img/`, at
+1440×900 (2× for the cards).
+
+| # | File | Caption |
+|---|---|---|
+| 1 | `web_workspace_light.png` | Paste a bug report: suspects, each with its evidence path, and the real fix at #1 (psf__requests-1768). Relate runs in the browser. |
+| 2 | `web_past_fixes_light.png` | Similar past fixes: issue → similar commit → MODIFIED → function. For psf__requests-2153, the commit changed the function the final fix changed. |
+| 3 | `web_graph_light.png` | The evidence graph and next_hop: you can walk only the edges the store has. |
+| 4 | `web_benchmark_light.png` | 150 SWE-bench issues, frozen run, misses included. At least one fixed file in the top 5: 90%; all fixed files: 75%. |
+| 5 | `web_bot_comment_light.png` | The GitHub Action's comment on a new issue: suspects, the pytest command, co-changes and past fixes. No LLM. |
+| 6 | `web_under_the_hood_light.png` | Under the hood: every Cypher statement that ran, with rows and timings. |
+| 7 | `web_workspace_dark.png` | Dark theme. |
+| 8 | `bugtrail_demo.gif` | A 20-second walkthrough. |
+
+The video link goes in the "Video demo link" field, not in the gallery.

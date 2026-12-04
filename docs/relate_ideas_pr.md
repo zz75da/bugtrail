@@ -30,8 +30,10 @@ Opening it is under "Needs Zobir" in `docs/progress.md`. Steps:
 > - **Agent CLI Ergonomics**: stable JSON schema, `describe`, exit codes,
 >   `--budget-tokens`.
 >
-> It is measured on 150 SWE-bench issues with pre-registration. Repo:
-> https://github.com/zz75da/bugtrail. Demo: https://zz75da.github.io/bugtrail/
+> It is measured on 150 SWE-bench issues with pre-registration: at least one fixed file in the
+> top 5 for 90% of them. The nulls are published too (graph re-ranking, past-fix seeds).
+> Notes on Relate itself, including a git-to-graph repro, are in `docs/relate_notes.md`.
+> Repo: https://github.com/zz75da/bugtrail. Demo: https://zz75da.github.io/bugtrail/
 
 **Entry text for the list:**
 

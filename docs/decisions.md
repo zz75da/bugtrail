@@ -511,6 +511,10 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
   - The dev choice was fragile (§7.5), and the frozen run agrees.
 - **Cut at the issue date.** "Past" means older than the issue whenever its date is known
   (GitHub `created_at`, benchmark `created_at`).
+  - A SWE-bench `created_at` is the fix PR's date, not the report's. For
+    psf__requests-2153 the issue (#2045) is ten weeks older than the "past fix" the panel
+    shows, so that commit was made while the issue was open. The browser labels SWE-bench
+    cut dates as "when the fix PR was opened", and the docs say so (found 2026-12-04).
   - Without the cut, an old issue triaged on today's graph sees its own fix: psf__requests-2193's top
     "past fix" was the fix commit.
   - The eval stores need no cut: they stop at the bug's base commit.

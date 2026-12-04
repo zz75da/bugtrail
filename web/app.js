@@ -335,14 +335,17 @@ function renderFix(r) {
 function renderPastFixes(r) {
   const card = $("pastfix-card");
   const pf = r.past_fixes || [];
-  const cutoff = r.input.created_at ? `commits before ${fmtDate(r.input.created_at)}, when the issue was filed` : "all commits in the graph";
+  // A GitHub issue's date is when it was filed; a SWE-bench row's date is when the fix PR was
+  // opened (the benchmark's snapshot), which can be weeks after the report.
+  const when = current?.url ? "when the issue was filed" : "when the fix PR was opened (SWE-bench's date; the report can be older)";
+  const cutoff = r.input.created_at ? `commits before ${fmtDate(r.input.created_at)}, ${when}` : "all commits in the graph";
   $("pastfix-meta").textContent = cutoff;
   const fix = new Set(current?.fix?.functions || []);
   const base = (r.repo_url || "").replace(/\/$/, "");
   card.hidden = false;
   if (!pf.length) {
     $("pastfixes").replaceChildren(
-      el("li", { class: "empty" }, r.input.created_at ? "No commit in this graph is older than the issue: the graph's history window starts in May 2014." : "No similar commit in the graph's history."),
+      el("li", { class: "empty" }, r.input.created_at ? "No commit in this graph is older than that date: the graph's history window starts in May 2014." : "No similar commit in the graph's history."),
     );
     return;
   }
@@ -903,10 +906,13 @@ function renderBenchmark() {
   }
   const n = bench.rows.length;
   const hits = bench.rows.filter((r) => r.file_hit5).length;
+  const anyHit = bench.rows.filter((r) => (r.files_in_top5 || 0) >= 1 || (r.file_rank && r.file_rank <= 5)).length;
   const live = bench.rows.filter((r) => r.text).length;
+  const pct = (k) => Math.round((100 * k) / n);
   $("bench-note").replaceChildren(
     el("b", {}, `All ${n} results from the frozen benchmark run, including the misses. `),
-    `Every file the fix changed is in BugTrail's top 5 for ${hits} of ${n} issues (${Math.round((100 * hits) / n)}%); a fix that touches 3 files with 2 found counts as a miss. `,
+    `At least one file the fix changed is in BugTrail's top 5 for ${anyHit} of ${n} issues (${pct(anyHit)}%). `,
+    `Stricter, every file the fix changed: ${hits} of ${n} (${pct(hits)}%); a fix that touches 3 files with 2 found counts as a miss there. `,
     `Ranks are from that run, each on the bug's own commit; nothing here is re-run. `,
     `The ${live} psf/requests issues can be opened in the triage view, on this page's newer requests graph, so their live rank can differ. `,
     el("a", { href: "https://github.com/zz75da/bugtrail/blob/main/docs/results.md" }, "Method and confidence intervals"),

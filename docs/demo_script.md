@@ -1,36 +1,56 @@
-# Demo video script (≤ 2 minutes)
+# Demo video script (≤ 2:00)
 
-Own footage only, no third-party music. Upload to YouTube (public or unlisted). Record at
-1440×900 in the light theme for the browser parts. The voice-over is below each shot; the
-times are targets.
+Problem first, then five scenes: psf__requests-1768, psf__requests-2153, the Benchmark tab,
+the bot comment, Claude Code.
+
+- Own footage only, no third-party music.
+- Upload to YouTube (public or unlisted).
+- Record at 1440×900, light theme for the browser.
+- **Captions are burned in** (see the end), so the video works muted. The voice-over says the
+  same thing as the caption, a little longer.
 
 ## Before recording
 
-- Browser demo open: GitHub Pages URL, or `uv run python -m http.server 8080 --directory web`
-  and <http://localhost:8080/?theme=light&idle>.
-- A terminal in the clone (PowerShell, font size 16+), with the embedding model warm:
-  run `uv run bugtrail triage --issue-file data/demo_issue.md` once.
-- Claude Code open in the clone, the two MCP servers approved (`/mcp` shows `bugtrail` and
-  `relate`).
-- The bot's comment on the fork's issue (Needs Zobir: fork + 2 issues), open in a tab.
+- Browser demo open: the Pages URL, or `uv run python -m http.server 8080 --directory web` and
+  <http://localhost:8080/?theme=light&idle>.
+- Claude Code open in the clone, with both MCP servers approved (`/mcp` shows `bugtrail` and
+  `relate`). Ask one throwaway question first, so the servers are warm.
+- The bot's comment on the fork's issue open in a tab (Needs Zobir: the fork and 2 issues).
+  Fallback: the browser's **Bot comment** tab shows the same markdown.
+- Notifications off. Use a browser profile and terminal prompt with no personal data.
 
 ## Shots
 
-| Time | Shot | Voice-over |
-|---|---|---|
-| 0:00–0:10 | Title card: "BugTrail starts from the bug report." Then a GitHub issue page. | "Bug reports arrive before anyone can reproduce them. Where do you start reading?" |
-| 0:10–0:35 | Browser, sample **Auth from URL** (psf__requests-1768). Click it: suspects fill in, the evidence path animates, the green "Where the real fix was: ranked #1" bar. | "Paste an issue. Relate runs in your browser, as WebAssembly. One Cypher statement fuses full-text and vector search, then exact lookups of what the issue names. The real fix, `get_auth_from_url`, is suspect number one, with the path that explains why." |
-| 0:35–0:55 | Sample **Socket timeout** (psf__requests-2153). Suspects: the fix is *not* in the top 5 (red bar). Scroll to **Similar past fixes**: "Handle socket errors in iter_content", path issue → commit → MODIFIED → `Response.iter_content`, with the "changed the fixed function" badge. | "Search misses this one. But the repo has been here before: a commit from six days earlier, with a similar message, changed `iter_content`, exactly the function the real fix changed. Past fixes come from Relate full-text and vector indexes over commit messages, cut at the issue's date." |
-| 0:55–1:10 | Click a node in the graph: the next_hop drawer. Then the **Under the hood** tab: the Cypher statements with rows and timings. | "Every node can be walked: next_hop only offers edges the store really has. And every query that ran is right here." |
-| 1:10–1:25 | Claude Code: "Triage https://github.com/psf/requests/issues/6643 with bugtrail, then use next_hop from the top suspect." Show the tool calls and the answer. | "Coding agents get the same through MCP: BugTrail's tools and Relate's own read-only server, on the same single-file store." |
-| 1:25–1:35 | The bot comment on the fork's issue (or the browser's **Bot comment** tab). | "And as a GitHub Action, it comments on new issues: suspects, tests to run, files that change with them. No LLM, no secrets." |
-| 1:35–1:55 | **Benchmark** tab: the headline, then filter "misses". | "We measured it on 150 real SWE-bench issues, pre-registered. At least one fixed file is in the top 5 for 90% of them; all fixed files for 75%. Misses are listed too, and so is what didn't work: graph edges explain results, they don't re-rank them." |
-| 1:55–2:00 | End card: repo URL, "Relate by Neo4j Hackathon". | "BugTrail. From the bug report, to where to look." |
+| Time | Shot | Burned-in caption | Voice-over |
+|---|---|---|---|
+| 0:00–0:12 | **The problem.** A GitHub issue page: psf/requests #2045, "Uncaught socket.timeout during post", with its traceback. Slow scroll. | A bug report arrives. Nobody can reproduce it yet. Where do you start reading? | "A bug report arrives. Nobody has reproduced it yet. On a codebase you don't know, where do you start reading, what do you run, and has this been fixed before? Crash-time tools need a failing run. BugTrail starts from the report." |
+| 0:12–0:20 | Title card: **BugTrail starts from the bug report.** Under it: "Code, tests and git history in one Relate store. No LLM. 0 €." | BugTrail starts from the bug report | "BugTrail: code, tests and git history in one Relate graph, searched from the issue text." |
+| 0:20–0:42 | **Scene 1: psf__requests-1768.** Browser, click **Auth from URL**. Suspects fill in. The green "Where the real fix was: #1" bar appears and the evidence path animates in the graph. Click the suspect's node: the next_hop drawer opens. | Relate runs in the browser (WebAssembly). The real fix is suspect #1, with the path that explains why. | "Paste an issue. Relate runs right here, in WebAssembly. One Cypher statement fuses full-text and vector search, then looks up what the issue names. The real fix, `get_auth_from_url`, is suspect one, and the graph shows why. Click a node and you can only walk the edges the store really has." |
+| 0:42–1:05 | **Scene 2: psf__requests-2153.** Click **Socket timeout (past fix)**: red bar, the fix is not in the top 5. Scroll to **Similar past fixes**: "Handle socket errors in iter_content" → MODIFIED → `Response.iter_content`, with the "changed the fixed function" badge. Hold on the line "when the fix PR was opened". | Search misses this one. A similar earlier commit changed the very function the fix changed. | "Here search misses. But the repo's history has a commit with a similar message, made while this issue was open, that changed `iter_content`: exactly the function the final fix changed. Past fixes come from full-text and vector indexes over commit messages. Measured as a ranking signal, they were a hint, not a result, so they're shown as evidence and never re-rank." |
+| 1:05–1:25 | **Scene 3: the Benchmark tab.** The note with both figures. Filter **Misses** and scroll. | 150 real SWE-bench issues, pre-registered. At least one fixed file in the top 5: 90%. All fixed files: 75%. | "We measured it on 150 real SWE-bench issues, pre-registered, with one frozen run. At least one fixed file is in the top 5 for 90 percent; every fixed file, for 75. The misses are listed, and so is what didn't work: graph edges explain results, they don't re-rank them." |
+| 1:25–1:38 | **Scene 4: the bot comment.** The GitHub Action's comment on the fork's issue: suspects, the pytest command, files that change with them, similar past fixes. | As a GitHub Action, it comments on new issues. No LLM, no secrets. | "As a GitHub Action, it comments on every new issue: suspects, tests to run, files that usually change with them. No LLM and no secrets." |
+| 1:38–1:55 | **Scene 5: Claude Code.** Type: "Triage https://github.com/psf/requests/issues/6643 with bugtrail, then use next_hop from the top suspect." Show the tool calls (`bugtrail.triage`, `bugtrail.next_hop`) and the answer. Speed up 2× if needed. | In Claude Code over MCP: BugTrail's tools and Relate's own read-only server, on the same store. | "Coding agents get the same through MCP: BugTrail's tools plus Relate's own read-only server, on one single-file store." |
+| 1:55–2:00 | End card: the repo URL, "Relate by Neo4j Hackathon", "Apache-2.0". | github.com/zz75da/bugtrail | "BugTrail. From the bug report to where to look." |
+
+## Burning in the captions
+
+Write the captions as `captions.srt`, using the times above. Then:
+
+```powershell
+ffmpeg -i raw.mp4 -vf "subtitles=captions.srt:force_style='FontName=Inter,FontSize=22,PrimaryColour=&H00FFFFFF,BackColour=&H99000000,BorderStyle=4,MarginV=28'" -c:a copy bugtrail_demo_final.mp4
+```
+
+The same command works on macOS/Linux. On Windows, ffmpeg is available via `winget install
+Gyan.FFmpeg`. Keep each caption to two lines at most.
 
 ## Checks before upload
 
 - Duration ≤ 2:00 (YouTube shows it).
-- No personal data on screen (terminal prompt, browser profile, notifications off).
-- The numbers said out loud match the README (90% [85, 95], 75% [67, 81]).
-- If the past-fix result is null, keep the psf__requests-2153 shot but say "a case where", never
-  "past fixes improve ranking".
+- No personal data on screen: terminal prompt, browser profile, notifications.
+- The numbers spoken and captioned match the README: 90% [85, 95] and 75% [67, 81].
+- For 2153, say "a commit made while the issue was open", never "before the issue" or
+  "six days before the report". The issue (#2045) was filed on 2014-05-16. SWE-bench's date
+  (2014-07-30) is the fix PR's.
+- Never say "past fixes improve ranking": the pre-registered test was not significant
+  (Holm p = 0.58).
+- No names of other hackathon entries.

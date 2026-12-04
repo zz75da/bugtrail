@@ -81,14 +81,37 @@ Parameter passing differs only in mechanics:
 - Connections are thread-affine: use a connection only on the thread that opened it.
   (Relevant for Streamlit and the MCP server in Phase 6/7.)
 
-## Relate's git-to-graph extension: considered, not used
+## Relate's git-to-graph extension: tried, not used
 
-`relate run git-to-graph` imports commits and **file-level** `CO_CHANGED`, `TOUCHED`.
-It's not installed by default (`relate extension install git-to-graph`). BugTrail writes its
-own history ingestion because we need: function-level `MODIFIED`/`CO_CHANGED`; a cut at an
-exact `base_commit` ancestry (the extension cuts by date: `--until`); and hashed author
-emails (the extension stores `Person {email, name}` in clear). It may serve as a file-level
-cross-check later.
+`relate run git-to-graph` (v0.14.0) imports commits and **file-level** `CO_CHANGED` and
+`TOUCHED`. It's not installed by default (`relate extension install git-to-graph`).
+
+**Tried on 2026-12-04**, on the psf/requests checkout BugTrail ingests:
+
+- **Windows:** not available. `relate extension install git-to-graph` answers "the extension
+  channel serves macOS and Linux only; this host is windows/x86_64".
+- **WSL Ubuntu** (Relate 1.5.0 from `install.sh`): the install works.
+  - **Full import:** it fails before writing anything: `git returned an invalid author
+    date: 2011-09-08T02:38:50+518:00`. Commit `5e6ecdad` ("Typo in documentation", 2011)
+    has the raw timezone `+51800`. Git accepts it, so one odd commit stops the whole
+    import. (BugTrail's own ingestion reads the same history without trouble.)
+  - **With `--since 2011-10-01`:** it works in 1.9 s and writes a 4.7 MB store:
+    - 4,138 `Commit`, 757 `Person` and 445 `File` nodes;
+    - 7,042 `TOUCHED`, 6,507 `CO_CHANGED` and 4,138 `AUTHORED` relationships;
+    - its own `commit_subject` full-text index. That is close to BugTrail's past-fix
+      memory, but over subjects only and without vectors.
+
+BugTrail keeps its own history ingestion because it needs:
+
+- function-level `MODIFIED` and `CO_CHANGED`. Suspects are functions; the extension
+  stops at files.
+- a cut at an exact `base_commit` ancestry. The extension cuts by date (`--until`), and
+  the leakage test needs ancestry.
+- hashed author emails. The extension stores `Person {email, name}` in clear.
+- Windows. Our main test platform can't install the extension.
+
+No metric was computed from the extension's store. It is a file-level option for
+macOS/Linux users, not part of BugTrail.
 
 ## Bulk load performance (Phase 2, measured)
 
@@ -148,6 +171,15 @@ Drafts for `relate agent-feedback`. **Not sent**: to review first.
    following the hint gets an unknown-command error. Either add it or drop the hint."
    *(Exact wording of the hint to be re-checked before sending.)*
 
-## Questions still open
+4. **git-to-graph aborts on one malformed author timezone.** Draft: "On psf/requests,
+   `relate run git-to-graph` (0.14.0, Linux) exits with `git returned an invalid author date:
+   2011-09-08T02:38:50+518:00` and writes nothing. Commit 5e6ecdad has the raw timezone
+   `+51800`, which git itself accepts. Could the extension skip or clamp such a date (with a
+   warning) instead of failing the whole import? `--since` after that commit works around
+   it. Also, the channel refuses Windows; a note in `relate extension --help` saying so
+   would save a try."
 
-- Relate's own MCP server (`relate serve --mcp stdio --read-only`): to try in Phase 6.
+## Questions answered
+
+- Relate's own MCP server (`relate serve --mcp stdio --read-only --safe`) is in `.mcp.json`
+  next to BugTrail's, on the same store (Phase 7, see `docs/claude_code_demo.md`).

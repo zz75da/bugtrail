@@ -1,5 +1,8 @@
 # BugTrail
 
+> **Judges: start with [JUDGES.md](JUDGES.md)**, a 5-minute walkthrough with copy-paste
+> commands (uvx, the Relate CLI, the browser, Claude Code).
+
 [![CI](https://github.com/zz75da/bugtrail/actions/workflows/ci.yml/badge.svg)](https://github.com/zz75da/bugtrail/actions/workflows/ci.yml)
 [![At least one fixed file in top 5: 90% of 150 real issues](https://img.shields.io/badge/at%20least%20one%20fixed%20file%20in%20top%205-90%25%20of%20150%20real%20issues-2ea44f)](#results)
 
@@ -36,8 +39,8 @@ web worker on psf/requests.
 Pick a sample:
 
 - **Auth from URL**: search finds the fix at #1.
-- **Socket timeout**: search misses the fix; a similar past fix points straight at the
-  function.
+- **Socket timeout**: search misses the fix. A similar earlier commit, made while the issue
+  was open, changed the very function the fix changed.
 - **#6643**: an honest miss.
 
 **3 commands: clone and triage** (Windows PowerShell; the same on macOS/Linux):
@@ -54,20 +57,30 @@ Needs [uv](https://docs.astral.sh/uv/). The first run downloads the local embedd
 <details><summary>Example output (shortened)</summary>
 
 ```text
-BugTrail triage  repo=requests  input=https://github.com/psf/requests/issues/6643  (0.2 s, no LLM)
+BugTrail triage  repo=requests  input=https://github.com/psf/requests/issues/6643  (0.232 s, no LLM)
+issue: Leading slash in uri followed by column fails
 traceback: 9 frames, 5 in repo
 
 NEXT ACTIONS
-  1. Read requests.api.request (src/requests/api.py:14): the issue names `requests.api.request`.
-  2. Run: python -m pytest tests/test_requests.py::TestRequests::test_...
-  ...
+  1. Read requests.api.request (src/requests/api.py:24): matches the issue text (keyword #3, meaning #8); also in the traceback (api.py line 59).
+  2. Run: python -m pytest tests/test_requests.py::TestRequests::test_unicode_method_name tests/test_testserver.py::TestTestServer::test_basic_response ...
+  3. Check the last change to the suspects: e511bc7277 2026-05-13 Fix mutability issues with headers input types (#7431)
+  4. A fix may also need src/requests/models.py: it changed in 12 of the 94 commits that touched the suspects.
+
 SUSPECTS
-  3. requests.adapters.HTTPAdapter.send  (src/requests/adapters.py:...)
-     why: in the traceback (adapters.py line 589, the innermost repo frame)
-     path: traceback -[adapters.py line 589]-> requests.adapters.HTTPAdapter.send
+  1. requests.api.request  (src/requests/api.py:24)
+     why: matches the issue text (keyword #3, meaning #8); also in the traceback (api.py line 59)
+     path: query -[bm25#3+vector#8]-> requests.api.request
+  ...
+  3. requests.adapters.HTTPAdapter.send  (src/requests/adapters.py:634)
+     why: in the traceback (adapters.py line 486)
+     path: traceback -[adapters.py line 486]-> requests.adapters.HTTPAdapter.send
+  ...
+
 SIMILAR PAST FIXES (similar commit message: evidence, not a cause)
-  8023a01dba 2023-... ...
-      issue -> 8023a01d -> MODIFIED ...
+  8023a01dba 2018-07-05 Fix assumed hostname when using a 'file' URI scheme adapter
+      issue -> 8023a01d -> MODIFIED should_bypass_proxies
+  ...
 ```
 
 </details>
@@ -181,8 +194,13 @@ result.
 The worked example is SWE-bench psf__requests-2153 ("Uncaught socket.timeout during post"):
 
 - search misses the fix;
-- the panel shows "Handle socket errors in iter_content", six days older, which modified
+- on the benchmark's snapshot (the repo when the fix PR was opened, 2014-07-30), the panel
+  shows "Handle socket errors in iter_content", six days older than the PR, which modified
   `Response.iter_content`, the function the fix changed.
+- To be exact about time: the GitHub issue (#2045) was filed on 2014-05-16, ten weeks
+  *before* that commit. So it is an earlier commit on the same function, made while the
+  issue was open, not something a triager could have seen on the day of the report.
+  SWE-bench dates a bug by its fix PR, and every BugTrail number uses that snapshot.
 
 Report: [docs/past_fix_memory_results.md](docs/past_fix_memory_results.md).
 
@@ -267,9 +285,12 @@ agent ran on a local Ollama model. `BudgetGuard` caps any paid call at 1 € (ne
     stores are built.
 - **Personal data.** None stored: commit authors are a hash of their email, and the
   browser keeps fetched issues in memory only.
-- **Relate feedback.** What we found while building (store compaction from Python, the
-  `relate info` path argument, an agent-feedback hint) is written up, with repros, in
-  [docs/relate_notes.md](docs/relate_notes.md).
+- **Relate feedback.** What we found while building is written up, with repros, in
+  [docs/relate_notes.md](docs/relate_notes.md):
+  - store compaction from Python;
+  - the `relate info` path argument;
+  - an agent-feedback hint;
+  - git-to-graph stopping on one malformed commit date in psf/requests.
 
 ## Limitations and next steps
 
@@ -279,10 +300,20 @@ agent ran on a local Ollama model. `BudgetGuard` caps any paid call at 1 € (ne
   only.
 - The browser graph is a newer psf/requests than each benchmark bug's commit, so live
   ranks can differ from the frozen ones. The page says which one it shows.
+- SWE-bench dates a bug by its fix PR and snapshots the repo at that PR's base commit. The
+  report itself can be older: for psf__requests-2153 it is ten weeks older. So the
+  benchmark's history, and the past fixes shown for benchmark bugs, can include work done
+  after the report. A GitHub issue URL is cut at the issue's own date.
+- **Relate's git-to-graph extension: tried, not used** (details in
+  [docs/relate_notes.md](docs/relate_notes.md)).
+  - It isn't available on Windows.
+  - In WSL it imports psf/requests at file level (4,138 commits in 1.9 s), but only after
+    skipping one malformed 2011 commit date.
+  - BugTrail needs function-level history, a cut at each bug's base commit, and hashed
+    authors, so it keeps its own ingestion.
 - Next:
   - other languages (tree-sitter);
-  - commit bodies and PR descriptions in the past-fix memory;
-  - Relate's git-to-graph extension as a file-level cross-check.
+  - commit bodies and PR descriptions in the past-fix memory.
 
 **Related work** (context, not comparable numbers): LocAgent and ARISE (graph-guided code
 localization), RepoMem (ICLR 2026: commit-history memory for code localization), which
