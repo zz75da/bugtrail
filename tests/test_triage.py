@@ -407,3 +407,34 @@ def test_demo_store_commits_and_co_change() -> None:
         for w in r["co_change_warnings"]
     )
     assert any(t["edge"] == "TESTS" for t in r["tests_to_run"])
+
+
+def test_past_fixes_are_older_than_the_issue_and_never_link_issues() -> None:
+    """On the demo store, an old issue must not be shown later commits (its own fix among
+    them) as "past" fixes, and the bot comment must not cross-reference `#N` issues."""
+    if not DEMO.exists():
+        pytest.skip("demo store not built")
+    from bugtrail.triage import render_markdown
+
+    t = Toolbox.open(DEMO, EMB)
+    try:
+        issue = Issue(
+            text="socket.timeout is not wrapped when reading the response content",
+            title="Uncaught socket.timeout during post",
+            created_at="2014-07-30T03:32:34Z",
+        )
+        r = triage(t, issue)
+        assert r["past_fixes"] and all(c["date"] < "2014-07-30" for c in r["past_fixes"])
+        later = triage(t, Issue(text=issue.text, title=issue.title))["past_fixes"]
+        assert any(c["date"] >= "2014-07-30" for c in later)  # without a date: all history
+        md = render_markdown(
+            r | {"past_fixes": [{**r["past_fixes"][0], "subject": "Fix proxy auth (#7505)"}]}
+        )
+        assert "Similar past fixes" in md and "(#​7505)" in md and "(#7505)" not in md
+    finally:
+        t.close()
+
+
+def test_store_without_commit_indexes_has_no_past_fixes(tb: Toolbox) -> None:
+    r = triage(tb, Issue(text="load_settings fails on a missing timeout key"))
+    assert r["past_fixes"] == []  # fixture store: folder mode, no history, no commit index

@@ -20,10 +20,14 @@ console.log(`loaded in ${Math.round(performance.now() - t0)} ms, ${log.length} s
 
 let failed = 0;
 for (const s of samples) {
-  const r = eng.triage({ text: s.text, title: s.title, url: s.url || "", vector: s.query_vector });
+  const r = eng.triage({ text: s.text, title: s.title, url: s.url || "", vector: s.query_vector, created: s.created || "" });
   const got = r.suspects.map((x) => x.qname);
   const tests = r.tests_to_run.map((t) => t.test);
-  const ok = JSON.stringify(got) === JSON.stringify(s.python_suspects) && JSON.stringify(tests) === JSON.stringify(s.python_tests);
+  const pf = r.past_fixes.map((c) => c.sha);
+  const ok =
+    JSON.stringify(got) === JSON.stringify(s.python_suspects) &&
+    JSON.stringify(tests) === JSON.stringify(s.python_tests) &&
+    JSON.stringify(pf) === JSON.stringify(s.python_past_fixes);
   console.log(`${ok ? "OK  " : "FAIL"} ${s.id}: ${got.slice(0, 3).join(", ")} ... (${r.seconds} s)`);
   if (!ok) {
     failed++;
@@ -31,6 +35,8 @@ for (const s of samples) {
     console.log("  wasm   suspects:", got);
     console.log("  python tests:", s.python_tests);
     console.log("  wasm   tests:", tests);
+    console.log("  python past fixes:", s.python_past_fixes);
+    console.log("  wasm   past fixes:", pf);
   }
   if (s.python_markdown) {
     const norm = (m) => m.replace(/, [\d.]+ s, no LLM/, ", N s, no LLM");
@@ -50,14 +56,20 @@ for (const s of samples) {
 // every psf/requests benchmark bug: same top 5 suspects as Python on the same graph
 const bench = JSON.parse(readFileSync(join(here, "..", "data", "benchmark.json"), "utf8"));
 let same = 0;
+let samePf = 0;
 const live = bench.rows.filter((b) => b.text);
 for (const b of live) {
-  const got = eng.triage({ text: b.text, vector: b.query_vector }).suspects.map((x) => x.qname);
+  const r = eng.triage({ text: b.text, vector: b.query_vector, created: b.created });
+  const got = r.suspects.map((x) => x.qname);
   if (JSON.stringify(got) === JSON.stringify(b.python_suspects)) same++;
   else console.log(`FAIL ${b.id}:\n  python ${b.python_suspects}\n  wasm   ${got}`);
+  const pf = r.past_fixes.map((c) => c.sha);
+  if (JSON.stringify(pf) === JSON.stringify(b.python_past_fixes)) samePf++;
+  else console.log(`FAIL ${b.id} past fixes:\n  python ${b.python_past_fixes}\n  wasm   ${pf}`);
 }
 console.log(`${same === live.length ? "OK  " : "FAIL"} benchmark: ${same}/${live.length} requests bugs rank the same top 5`);
-if (same !== live.length) failed++;
+console.log(`${samePf === live.length ? "OK  " : "FAIL"} benchmark: ${samePf}/${live.length} requests bugs get the same past fixes`);
+if (same !== live.length || samePf !== live.length) failed++;
 
 const hop = eng.nextHop("requests.adapters.HTTPAdapter.send");
 if (!hop.edges?.length) {

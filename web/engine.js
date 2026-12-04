@@ -40,6 +40,10 @@ export class Engine {
       "CREATE FULLTEXT INDEX fn_text IF NOT EXISTS FOR (f:Function) ON EACH [f.name, f.qname, f.search_text]",
       "CREATE VECTOR INDEX fn_embedding IF NOT EXISTS FOR (f:Function) ON (f.embedding) WITH [f.repo, f.is_test] " +
         "OPTIONS {indexConfig: {`vector.dimensions`: 384, `vector.similarity_function`: 'cosine'}}",
+      // past-fix memory: commit messages, full-text + vector
+      "CREATE FULLTEXT INDEX commit_text IF NOT EXISTS FOR (c:Commit) ON EACH [c.search_text]",
+      "CREATE VECTOR INDEX commit_embedding IF NOT EXISTS FOR (c:Commit) ON (c.embedding) WITH [c.repo] " +
+        "OPTIONS {indexConfig: {`vector.dimensions`: 384, `vector.similarity_function`: 'cosine'}}",
     ];
     for (const s of schema) this.q("schema", s);
     const N = graph.nodes;
@@ -58,7 +62,10 @@ export class Engine {
         "is_test: row.is_test, search_text: row.search_text, change_count: row.change_count, " +
         "last_modified: row.last_modified, repo: row.repo}) " +
         "WITH f, row WHERE row.embedding IS NOT NULL SET f.embedding = vector(row.embedding, 384, FLOAT32)",
-      Commit: "UNWIND $rows AS row CREATE (:Commit {sha: row.sha, date: row.date, message: row.message, author_hash: row.author_hash, repo: row.repo})",
+      Commit:
+        "UNWIND $rows AS row CREATE (c:Commit {sha: row.sha, date: row.date, message: row.message, author_hash: row.author_hash, " +
+        "repo: row.repo, search_text: row.search_text, refs: row.refs, pr: row.pr}) " +
+        "WITH c, row WHERE row.embedding IS NOT NULL SET c.embedding = vector(row.embedding, 384, FLOAT32)",
     };
     for (const [label, cypher] of Object.entries(nodeQ)) {
       for (const b of batches(N[label] || [])) this.q(`load ${label}`, cypher, { rows: b });
@@ -289,7 +296,7 @@ RETURN fr.i AS i, fn.qname AS qname, fn.file AS file, fn.name AS name, fn.lineno
 
   // ---------------------------------------------------------------- triage
 
-  triage({ text, title = "", url = "", vector = null }, k = 5, kTests = 5) {
+  triage({ text, title = "", url = "", vector = null, created = "" }, k = 5, kTests = 5) {
     const t0 = performance.now();
     const full = [title, text].filter(Boolean).join("\n\n");
     if (!full.trim()) throw new Error("empty issue");
@@ -380,6 +387,7 @@ RETURN f.qname AS qname, f.lineno AS lineno, f.change_count AS change_count,
         traceback_frames: frames.length,
         frames_in_repo: frameFns.length,
         mentions: [...mentions.symbols, ...mentions.paths.filter((p) => p.endsWith(".py"))].slice(0, 10),
+        created_at: created || null,
         search: vector ? "hybrid (BM25 + vector)" : "full-text only",
       },
       suspects,
@@ -388,6 +396,7 @@ RETURN f.qname AS qname, f.lineno AS lineno, f.change_count AS change_count,
       pytest_command: ids.length ? "python -m pytest " + ids.join(" ") : "",
       recent_commits: this.recentCommits(hits, 5),
       co_change_warnings: this.coChange(hits, 5),
+      past_fixes: this.pastFixes(full, vector, created, hits.map((h) => h.qname)),
       warnings: [],
     };
     result.mermaid = mermaid(suspects, tests);
@@ -536,6 +545,91 @@ RETURN c.sha AS sha, c.date AS date, c.message AS message, c.author_hash AS auth
       .sort((a, b) => cmp(b._d, a._d))
       .slice(0, k)
       .map(({ _d, ...c }) => ({ ...c, touches: [...c.touches].sort() }));
+  }
+
+  // Port of retrieval.past_fixes.similar_commits + triage.past_fixes: the most similar past
+  // commit messages (older than the issue when its date is known) and what they modified.
+  pastFixes(text, vector, before, suspects) {
+    const k = this.meta.k_past_fixes;
+    const depth = this.meta.past_fix_depth;
+    const params = { q: this.sanitize(text) || "_", repo: this.repo, limit: depth * 4 + 20, depth, rrf_k: this.meta.rrf_k, k, before: before || null };
+    const ret = `RETURN node.sha AS sha, node.date AS date, node.message AS message, node.refs AS refs,
+       node.pr AS pr, rrf, ranks
+ORDER BY rrf DESC, sha
+LIMIT $k`;
+    const rows = vector
+      ? this.q(
+          "past fixes: similar commit messages (BM25 + vector, RRF)",
+          `CALL () {
+  MATCH (c:Commit)
+  SEARCH c IN (FULLTEXT INDEX commit_text FOR $q LIMIT $limit) SCORE AS score
+  WITH c, score
+  WHERE c.repo = $repo AND ($before IS NULL OR c.date < $before)
+  WITH c, score ORDER BY score DESC, c.sha LIMIT $depth
+  WITH collect(c) AS hits
+  UNWIND range(0, size(hits) - 1) AS i
+  RETURN hits[i] AS node, i + 1 AS rank, 'bm25' AS source
+  UNION ALL
+  MATCH (c:Commit)
+  SEARCH c IN (VECTOR INDEX commit_embedding FOR $v WHERE c.repo = $repo LIMIT $depth)
+    SCORE AS score
+  WITH c, score
+  WHERE $before IS NULL OR c.date < $before
+  WITH c, score ORDER BY score DESC, c.sha
+  WITH collect(c) AS hits
+  UNWIND range(0, size(hits) - 1) AS i
+  RETURN hits[i] AS node, i + 1 AS rank, 'vector' AS source
+}
+WITH node, sum(1.0 / ($rrf_k + rank)) AS rrf, collect(source + '#' + toString(rank)) AS ranks
+${ret}`,
+          { ...params, v: vector },
+        )
+      : this.q(
+          "past fixes: similar commit messages (full-text)",
+          `MATCH (c:Commit)
+SEARCH c IN (FULLTEXT INDEX commit_text FOR $q LIMIT $limit) SCORE AS score
+WITH c, score
+WHERE c.repo = $repo AND ($before IS NULL OR c.date < $before)
+WITH c, score ORDER BY score DESC, c.sha LIMIT $k
+WITH collect(c) AS hits
+UNWIND range(0, size(hits) - 1) AS i
+WITH hits[i] AS node, i + 1 AS rank
+RETURN node.sha AS sha, node.date AS date, node.message AS message, node.refs AS refs,
+       node.pr AS pr, 1.0 / ($rrf_k + rank) AS rrf, ['bm25#' + toString(rank)] AS ranks
+ORDER BY rrf DESC, sha`,
+          params,
+        );
+    if (!rows.length) return [];
+    const top = Math.max(...rows.map((r) => r.rrf)) || 1;
+    const mod = groupBy(
+      this.q(
+        "past fixes: functions those commits MODIFIED",
+        `UNWIND $shas AS s
+MATCH (c:Commit {sha: s})-[:MODIFIED]->(f:Function)
+WHERE f.is_test = false
+RETURN s AS sha, f.qname AS qname, f.file AS file
+ORDER BY sha, qname`,
+        { shas: rows.map((r) => r.sha) },
+      ).filter((r) => !this.isTestFile(r.file)),
+      (r) => r.sha,
+    );
+    const sus = new Set(suspects);
+    return rows.map((r) => {
+      const fns = (mod.get(r.sha) || []).map((x) => x.qname);
+      const msg = (r.message || "").trim();
+      return {
+        sha: r.sha.slice(0, 10),
+        date: String(r.date || "").slice(0, 10),
+        subject: msg ? msg.split("\n")[0].slice(0, 100) : "",
+        refs: (r.refs || []).map(Number),
+        pr: r.pr ?? null,
+        similarity: round4(r.rrf / top),
+        ranks: r.ranks,
+        modified: fns.slice(0, this.meta.max_modified_shown),
+        modified_total: fns.length,
+        also_suspects: fns.filter((q) => sus.has(q)),
+      };
+    });
   }
 
   coChange(suspects, k) {
@@ -756,6 +850,8 @@ export function mermaid(suspects, tests) {
 }
 
 const md = (s) => String(s).replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/@/g, "@\u200b");
+// `#123` kept from linking: a bot comment must not cross-reference old issues
+const mdRef = (s) => md(s).replace(/#/g, "#\u200b");
 
 // Port of triage.render_markdown: the exact comment the GitHub Action posts.
 export function renderMarkdown(r) {
@@ -778,6 +874,15 @@ export function renderMarkdown(r) {
       const ex = w.examples.map((q) => `\`${md(short(q))}\``).join(", ");
       out.push(`- \`${md(w.file)}\`: ${w.shared_commits} of ${w.of_commits} commits (e.g. ${ex})`);
     }
+  }
+  if (r.past_fixes?.length) {
+    out.push("", "<details><summary>Similar past fixes</summary>", "");
+    out.push("_Past commits with the most similar message, and what they changed._", "");
+    for (const c of r.past_fixes) {
+      const fns = c.modified.map((q) => `\`${md(short(q))}\``).join(", ") || "_no function_";
+      out.push(`- \`${c.sha}\` ${c.date} ${mdRef(c.subject)} → ${fns}`);
+    }
+    out.push("", "</details>");
   }
   if (r.recent_commits.length) {
     out.push("", "<details><summary>Recent commits on the suspects</summary>", "");

@@ -6,7 +6,10 @@ Output (schema `bugtrail.triage/v1`, see `TRIAGE_SCHEMA`):
 - tests_to_run: tests linked to the suspects by TESTS, CO_CHANGED or IMPLEMENTS_HOOK edges,
   plus test frames quoted in the traceback, and the pytest command that runs them;
 - recent_commits: commits that touched the suspects (authors are hashed in the store);
-- co_change_warnings: files that usually change in the same commits as the suspects.
+- co_change_warnings: files that usually change in the same commits as the suspects;
+- past_fixes: past commits whose message is most similar to the issue (full-text + vector
+  over commit messages), with the functions they modified: issue -> commit -> function.
+  Evidence only; it does not change the ranking (docs/past_fix_memory_design.md).
 
 Ranking is the frozen default (hybrid_mentions, `data/eval_config.json`). Traceback frames add
 a seed bonus on top (D33, not part of the measured benchmark). No LLM anywhere: every "why"
@@ -29,6 +32,7 @@ from bugtrail.ingest.ast_parser import is_test_file
 from bugtrail.ingest.embed import DEFAULT_CACHE_DIR
 from bugtrail.retrieval import Hit, file_ranking
 from bugtrail.retrieval.mentions import extract_mentions
+from bugtrail.retrieval.past_fixes import similar_commits
 from bugtrail.tools import Toolbox
 
 SCHEMA_VERSION = "bugtrail.triage/v1"
@@ -38,6 +42,8 @@ TB_OTHER = 0.5  # other in-repo frames on the call stack
 # Tuned on dev6 (data/test_selection_config.json) and measured once on the 150 (WP3, D40)
 W_TESTS, W_HOOK, W_CO = 1.0, 0.0, 0.3
 CHARS_PER_TOKEN = 4  # rough, conservative for JSON
+K_PAST_FIXES = 3
+MAX_MODIFIED_SHOWN = 5
 
 
 class TriageInputError(Exception):
@@ -77,6 +83,7 @@ class Issue:
     url: str = ""
     traceback: str = ""
     warnings: list[str] = field(default_factory=list)
+    created_at: str = ""  # ISO 8601 when known: "past" fixes are the commits before it
 
     @property
     def full_text(self) -> str:
@@ -121,6 +128,7 @@ def fetch_github_issue(
             "body": raw.get("body") or "",
             "state": raw.get("state") or "",
             "html_url": raw.get("html_url") or url,
+            "created_at": raw.get("created_at") or "",
         }
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps(data, indent=1), encoding="utf-8")
@@ -129,6 +137,7 @@ def fetch_github_issue(
         source="github",
         title=data["title"],
         url=data["html_url"],
+        created_at=data.get("created_at", ""),
     )
 
 
@@ -505,6 +514,35 @@ def _recent_commits(tb: Toolbox, suspects: list[Hit], k: int) -> list[dict[str, 
     return out
 
 
+def _subject(message: str | None) -> str:
+    return (message or "").strip().splitlines()[0][:100] if (message or "").strip() else ""
+
+
+def past_fixes(
+    tb: Toolbox, text: str, suspects: list[str], k: int = K_PAST_FIXES, before: str = ""
+) -> list[dict[str, Any]]:
+    """Past commits whose message is most similar to the issue, and what they modified."""
+    vector = tb.embedder.embed_query(text) if tb.embedder is not None else None
+    out = []
+    for c in similar_commits(tb.conn, tb.repo, text, k, vector=vector, before=before or None):
+        fns = [q for q, _ in c.functions]
+        out.append(
+            {
+                "sha": c.sha[:10],
+                "date": c.date[:10],
+                "subject": _subject(c.message),
+                "refs": c.refs,
+                "pr": c.pr,
+                "similarity": round(c.score, 4),
+                "ranks": c.ranks,
+                "modified": fns[:MAX_MODIFIED_SHOWN],
+                "modified_total": len(fns),
+                "also_suspects": [q for q in fns if q in suspects],
+            }
+        )
+    return out
+
+
 def _co_change_warnings(tb: Toolbox, suspects: list[Hit], k: int) -> list[dict[str, Any]]:
     """Production files outside the suspects' files that changed in the same commits."""
     own = {h.file for h in suspects}
@@ -650,6 +688,7 @@ def triage(tb: Toolbox, issue: Issue, k: int = 5, k_tests: int = K_TESTS) -> dic
             "traceback_frames": len(frames),
             "frames_in_repo": len(frame_fns),
             "mentions": (mentions.symbols + [p for p in mentions.paths if p.endswith(".py")])[:10],
+            "created_at": issue.created_at or None,
         },
         "suspects": suspects,
         "files": [{"path": f, "score": round(s, 4)} for f, s in files],
@@ -657,6 +696,9 @@ def triage(tb: Toolbox, issue: Issue, k: int = 5, k_tests: int = K_TESTS) -> dic
         "pytest_command": ("python -m pytest " + " ".join(node_ids)) if node_ids else "",
         "recent_commits": _recent_commits(tb, hits, 5),
         "co_change_warnings": _co_change_warnings(tb, hits, 5),
+        "past_fixes": past_fixes(
+            tb, issue.full_text, [h.qname for h in hits], before=issue.created_at
+        ),
         "warnings": warnings,
     }
     result["mermaid"] = _mermaid(suspects, tests)
@@ -676,11 +718,11 @@ def estimate_tokens(obj: Any) -> int:
 
 _LEVELS: list[dict[str, Any]] = [
     # (suspects, files, tests, commits, warnings, keep mermaid, keep path lists, keep next)
-    {"s": 99, "f": 99, "t": 99, "c": 99, "w": 99, "mermaid": True, "paths": True},
-    {"s": 99, "f": 99, "t": 99, "c": 99, "w": 99, "mermaid": False, "paths": True},
-    {"s": 5, "f": 5, "t": 5, "c": 3, "w": 3, "mermaid": False, "paths": False},
-    {"s": 3, "f": 3, "t": 3, "c": 1, "w": 1, "mermaid": False, "paths": False},
-    {"s": 1, "f": 1, "t": 1, "c": 0, "w": 0, "mermaid": False, "paths": False},
+    {"s": 99, "f": 99, "t": 99, "c": 99, "w": 99, "p": 99, "mermaid": True, "paths": True},
+    {"s": 99, "f": 99, "t": 99, "c": 99, "w": 99, "p": 99, "mermaid": False, "paths": True},
+    {"s": 5, "f": 5, "t": 5, "c": 3, "w": 3, "p": 2, "mermaid": False, "paths": False},
+    {"s": 3, "f": 3, "t": 3, "c": 1, "w": 1, "p": 1, "mermaid": False, "paths": False},
+    {"s": 1, "f": 1, "t": 1, "c": 0, "w": 0, "p": 0, "mermaid": False, "paths": False},
 ]
 
 
@@ -698,6 +740,7 @@ def compact(result: dict[str, Any], budget_tokens: int) -> dict[str, Any]:
         r["tests_to_run"] = result["tests_to_run"][: lvl["t"]]
         r["recent_commits"] = result["recent_commits"][: lvl["c"]]
         r["co_change_warnings"] = result["co_change_warnings"][: lvl["w"]]
+        r["past_fixes"] = result.get("past_fixes", [])[: lvl["p"]]
         if not lvl["mermaid"]:
             r.pop("mermaid", None)
         if lvl["t"] < len(result["tests_to_run"]):
@@ -756,6 +799,15 @@ def render_text(r: dict[str, Any]) -> str:
             out.append(
                 f"  {w['file']}: {w['shared_commits']} of {w['of_commits']} commits (e.g. {ex})"
             )
+    if r.get("past_fixes"):
+        out.append("\nSIMILAR PAST FIXES (similar commit message: evidence, not a cause)")
+        for c in r["past_fixes"]:
+            refs = " ".join(f"#{n}" for n in c["refs"])
+            out.append(f"  {c['sha']} {c['date']} {c['subject']}" + (f"  [{refs}]" if refs else ""))
+            if c["modified"]:
+                more = c["modified_total"] - len(c["modified"])
+                fns = ", ".join(_short(q) for q in c["modified"]) + (f" +{more}" if more else "")
+                out.append(f"      issue -> {c['sha'][:8]} -> MODIFIED {fns}")
     if r.get("truncated"):
         out.append(f"\n(compacted to fit ~{r.get('budget_tokens')} tokens)")
     return "\n".join(out)
@@ -765,6 +817,12 @@ def _md(s: str) -> str:
     """Safe inside a Markdown table cell or list item (no pipes, no HTML, no mentions)."""
     s = str(s).replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
     return s.replace("@", "@​")  # zero-width space: no @mention notifications
+
+
+def _md_ref(s: str) -> str:
+    """`_md`, plus `#123` kept from linking: a bot comment must not cross-reference old
+    issues (GitHub would add a "mentioned this" event to each of them)."""
+    return _md(s).replace("#", "#\u200b")
 
 
 def render_markdown(r: dict[str, Any]) -> str:
@@ -802,6 +860,13 @@ def render_markdown(r: dict[str, Any]) -> str:
                 f"- `{_md(w['file'])}`: {w['shared_commits']} of {w['of_commits']} commits "
                 f"(e.g. {ex})"
             )
+    if r.get("past_fixes"):
+        out += ["", "<details><summary>Similar past fixes</summary>", ""]
+        out += ["_Past commits with the most similar message, and what they changed._", ""]
+        for c in r["past_fixes"]:
+            fns = ", ".join(f"`{_md(_short(q))}`" for q in c["modified"]) or "_no function_"
+            out.append(f"- `{c['sha']}` {c['date']} {_md_ref(c['subject'])} → {fns}")
+        out += ["", "</details>"]
     if r["recent_commits"]:
         out += ["", "<details><summary>Recent commits on the suspects</summary>", ""]
         out += [f"- `{c['sha']}` {c['date']} {_md(c['subject'])}" for c in r["recent_commits"]]
@@ -871,6 +936,7 @@ TRIAGE_SCHEMA: dict[str, Any] = {
                 "traceback_frames": _INT,
                 "frames_in_repo": _INT,
                 "mentions": {"type": "array", "items": _STR},
+                "created_at": _NSTR,
             },
         },
         "suspects": {
@@ -941,6 +1007,25 @@ TRIAGE_SCHEMA: dict[str, Any] = {
                     "shared_commits": _INT,
                     "of_commits": _INT,
                     "examples": {"type": "array", "items": _STR},
+                },
+            },
+        },
+        "past_fixes": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["sha", "date", "subject", "similarity", "modified"],
+                "properties": {
+                    "sha": _STR,
+                    "date": _STR,
+                    "subject": _STR,
+                    "refs": {"type": "array", "items": _INT},
+                    "pr": {"type": ["integer", "null"]},
+                    "similarity": _NUM,
+                    "ranks": {"type": "array", "items": _STR},
+                    "modified": {"type": "array", "items": _STR},
+                    "modified_total": _INT,
+                    "also_suspects": {"type": "array", "items": _STR},
                 },
             },
         },

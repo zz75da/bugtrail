@@ -78,6 +78,15 @@
         <li class="skel"></li><li class="skel"></li><li class="skel"></li>
       </ol>
     </div>
+
+    <div class="card" id="pastfix-card" hidden>
+      <div class="card-head">
+        <h2 class="label">Similar past fixes</h2>
+        <span class="muted small" id="pastfix-meta"></span>
+      </div>
+      <p class="hint">Past commits whose message is most like this issue (full-text + vector over commit messages), and the functions they changed. Evidence to read, not a cause; it does not change the ranking.</p>
+      <ol id="pastfixes" class="pastfixes"></ol>
+    </div>
   </section>
 
   <section class="pane-right card" id="graph-card" aria-label="Evidence graph">

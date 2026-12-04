@@ -28,7 +28,7 @@ CALL () {
   MATCH (c:Commit)
   SEARCH c IN (FULLTEXT INDEX commit_text FOR $q LIMIT $limit) SCORE AS score
   WITH c, score
-  WHERE c.repo = $repo
+  WHERE c.repo = $repo AND ($before IS NULL OR c.date < $before)
   WITH c, score ORDER BY score DESC, c.sha LIMIT $depth
   WITH collect(c) AS hits
   UNWIND range(0, size(hits) - 1) AS i
@@ -37,6 +37,8 @@ CALL () {
   MATCH (c:Commit)
   SEARCH c IN (VECTOR INDEX commit_embedding FOR $v WHERE c.repo = $repo LIMIT $depth)
     SCORE AS score
+  WITH c, score
+  WHERE $before IS NULL OR c.date < $before
   WITH c, score ORDER BY score DESC, c.sha
   WITH collect(c) AS hits
   UNWIND range(0, size(hits) - 1) AS i
@@ -54,7 +56,7 @@ Q_COMMITS_TEXT = """
 MATCH (c:Commit)
 SEARCH c IN (FULLTEXT INDEX commit_text FOR $q LIMIT $limit) SCORE AS score
 WITH c, score
-WHERE c.repo = $repo
+WHERE c.repo = $repo AND ($before IS NULL OR c.date < $before)
 WITH c, score ORDER BY score DESC, c.sha LIMIT $k
 WITH collect(c) AS hits
 UNWIND range(0, size(hits) - 1) AS i
@@ -98,9 +100,12 @@ def similar_commits(
     text: str,
     k: int,
     vector: list[float] | None = None,
+    before: str | None = None,
 ) -> list[PastFix]:
     """Top-k past commits most similar to `text`, each with the production functions it
-    modified. `vector` = the issue's query embedding; None = full-text only."""
+    modified. `vector` = the issue's query embedding; None = full-text only. `before` (ISO
+    8601): only commits strictly older, e.g. when the issue was filed (an old issue triaged
+    on today's graph must not be shown its own fix as a "past" fix)."""
     params: dict[str, Any] = {
         "q": sanitize(text) or "_",
         "repo": repo,
@@ -108,6 +113,7 @@ def similar_commits(
         "depth": DEPTH,
         "rrf_k": RRF_K,
         "k": k,
+        "before": before,
     }
     try:
         if vector is not None:

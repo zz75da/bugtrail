@@ -34,7 +34,8 @@ Q_NODES = {
     "c.lineno AS lineno, c.repo AS repo",
     "File": "MATCH (f:File) RETURN f.path AS path, f.module AS module, f.repo AS repo",
     "Commit": "MATCH (c:Commit) RETURN c.sha AS sha, c.date AS date, c.message AS message, "
-    "c.author_hash AS author_hash, c.repo AS repo",
+    "c.author_hash AS author_hash, c.repo AS repo, c.search_text AS search_text, "
+    "c.refs AS refs, c.pr AS pr, c.embedding AS embedding",
     "Repo": "MATCH (r:Repo) RETURN r.name AS name, r.url AS url, r.commit AS commit",
 }
 
@@ -65,16 +66,19 @@ def export_graph(db: str | Path) -> dict[str, Any]:
         for label, q in Q_NODES.items():
             rows = [r.data() for r in conn.execute(q)]
             for r in rows:
-                if label == "Function":
-                    r["doc"] = _first_line(r["doc"])
+                if label in ("Function", "Commit"):
                     emb = r.pop("embedding")
                     if emb is not None:
                         vals = emb.values if hasattr(emb, "values") else emb
                         r["embedding"] = [round(float(x), DIGITS) for x in vals]
+                if label == "Function":
+                    r["doc"] = _first_line(r["doc"])
                     r["last_modified"] = str(r["last_modified"] or "")[:10] or None
                 if label == "Commit":
                     r["message"] = _first_line(r["message"], 120)
                     r["date"] = str(r["date"] or "")
+                    refs = r["refs"]
+                    r["refs"] = [int(x) for x in getattr(refs, "values", refs or [])]
             nodes[label] = rows
         rels = []
         for t, a, ak, b, bk, props in RELS:
@@ -114,8 +118,11 @@ def meta() -> dict[str, Any]:
         MAX_FUNCS_PER_FILE,
         MAX_FUNCS_PER_MENTION,
     )
+    from bugtrail.retrieval.past_fixes import DEPTH as PAST_FIX_DEPTH
     from bugtrail.tools import _default_config
     from bugtrail.triage import (
+        K_PAST_FIXES,
+        MAX_MODIFIED_SHOWN,
         POOL,
         SPECIFIC,
         TB_INNERMOST,
@@ -140,6 +147,9 @@ def meta() -> dict[str, Any]:
         "max_funcs_per_mention": MAX_FUNCS_PER_MENTION,
         "max_funcs_per_file": MAX_FUNCS_PER_FILE,
         "file_mode": cfg["file_mode"],
+        "k_past_fixes": K_PAST_FIXES,
+        "max_modified_shown": MAX_MODIFIED_SHOWN,
+        "past_fix_depth": PAST_FIX_DEPTH,
         "pool": POOL,
         "tb_innermost": TB_INNERMOST,
         "tb_other": TB_OTHER,
@@ -165,7 +175,12 @@ def export_samples(db: str | Path, samples: list[dict[str, str]]) -> list[dict[s
     out = []
     try:
         for s in samples:
-            issue = Issue(text=s["text"], title=s.get("title", ""), url=s.get("url", ""))
+            issue = Issue(
+                text=s["text"],
+                title=s.get("title", ""),
+                url=s.get("url", ""),
+                created_at=s.get("created", ""),
+            )
             vec = emb.embed_query(issue.full_text)
             r = triage(tb, issue, k=10)
             extra: dict[str, Any] = {}
@@ -179,6 +194,7 @@ def export_samples(db: str | Path, samples: list[dict[str, str]]) -> list[dict[s
                     "query_prefix": QUERY_PREFIX,
                     "python_suspects": [x["qname"] for x in r["suspects"][:5]],
                     "python_tests": [t["test"] for t in r["tests_to_run"]],
+                    "python_past_fixes": [c["sha"] for c in r["past_fixes"]],
                     # the bot comment for the 5 suspects the page shows (parity check)
                     "python_markdown": render_markdown(triage(tb, issue)),
                 }
@@ -272,13 +288,14 @@ def export_benchmark(db: str | Path, run: Path = FROZEN_RUN) -> dict[str, Any]:
             if row["repo"] != "psf/requests":
                 continue
             text = fresh[row["id"]]["problem_statement"]
-            issue = Issue(text=text)
+            issue = Issue(text=text, created_at=row["created"])
             res = triage(tb, issue, k=10)
             row["text"] = text
             row["query_vector"] = [round(float(x), DIGITS) for x in emb.embed_query(text)]
             row["gold_in_graph"] = [g for g in row["gold_functions"] if g in known]
             row["live_rank"] = live_rank(res, row["gold_functions"])
             row["python_suspects"] = [x["qname"] for x in res["suspects"][:5]]
+            row["python_past_fixes"] = [c["sha"] for c in res["past_fixes"]]
     finally:
         tb.close()
     n = len(rows)
@@ -294,6 +311,7 @@ def export_benchmark(db: str | Path, run: Path = FROZEN_RUN) -> dict[str, Any]:
 # Default first: a frozen-benchmark issue that doesn't name the code, whose real fix ranks #1
 # both in the frozen run and on the browser graph (see docs/decisions.md D42).
 DEFAULT_BENCH = "psf__requests-1768"
+PAST_FIX_BENCH = "psf__requests-2153"
 
 
 def default_samples() -> list[dict[str, Any]]:
@@ -310,6 +328,7 @@ def default_samples() -> list[dict[str, Any]]:
             "chip": "Auth from URL (benchmark)",
             "title": title,
             "text": body.strip(),
+            "created": fresh[DEFAULT_BENCH]["created_at"],
             "fix": {
                 "functions": gold.get("gold_functions", ["requests.utils.get_auth_from_url"]),
                 "files": gold.get("gold_files", ["src/requests/utils.py"]),
@@ -326,6 +345,7 @@ def default_samples() -> list[dict[str, Any]]:
             "chip": "Redirect method (tuning set)",
             "title": title.strip(),
             "text": body.strip(),
+            "created": "2014-03-15T17:42:11Z",  # psf__requests-1963 (data/swebench_subset.jsonl)
             "fix": {
                 "functions": ["requests.sessions.SessionRedirectMixin.resolve_redirects"],
                 "files": ["src/requests/sessions.py"],
@@ -334,8 +354,27 @@ def default_samples() -> list[dict[str, Any]]:
             },
         }
     )
+    # Past-fix example (D43): the frozen ranking missed this fix (not in the top 10); the
+    # most similar commit older than the issue modified the function the fix changed.
+    pf = frozen.get(PAST_FIX_BENCH, {})
+    title, _, body = fresh[PAST_FIX_BENCH]["problem_statement"].partition("\n")
+    samples.append(
+        {
+            "id": PAST_FIX_BENCH,
+            "chip": "Socket timeout (past fix)",
+            "title": title.strip(),
+            "text": body.strip(),
+            "created": fresh[PAST_FIX_BENCH]["created_at"],
+            "fix": {
+                "functions": pf.get("gold_functions", ["requests.models.Response.iter_content"]),
+                "files": pf.get("gold_files", ["requests/compat.py", "requests/models.py"]),
+                "source": f"SWE-bench {PAST_FIX_BENCH} gold patch, one of the frozen 150",
+                "frozen_rank": pf.get("fn_rank"),
+            },
+        }
+    )
     try:
-        gh = fetch_github_issue("https://github.com/psf/requests/issues/6643")
+        gh = fetch_github_issue("https://github.com/psf/requests/issues/6643", refresh=True)
         samples.append(
             {
                 "id": "gh6643",
@@ -343,6 +382,7 @@ def default_samples() -> list[dict[str, Any]]:
                 "title": gh.title,
                 "text": gh.text,
                 "url": gh.url,
+                "created": gh.created_at,
                 "fix": {
                     "functions": ["requests.adapters.HTTPAdapter.request_url"],
                     "files": ["src/requests/adapters.py"],
@@ -352,7 +392,9 @@ def default_samples() -> list[dict[str, Any]]:
         )
     except Exception as e:  # noqa: BLE001 (offline: the other samples are enough)
         print(f"skipping GitHub sample: {e}")
-    return samples
+    # search finds it, past fix finds what search missed, an honest miss, the tuning example
+    order = {DEFAULT_BENCH: 0, PAST_FIX_BENCH: 1, "gh6643": 2, "demo": 3}
+    return sorted(samples, key=lambda s: order[s["id"]])
 
 
 def main(argv: list[str] | None = None) -> None:

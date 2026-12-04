@@ -363,6 +363,16 @@ kbd { font-size: 11px; padding: 1px 5px; border-radius: 4px; background: rgba(25
 .fix-summary.hit { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
 .fix-summary.miss { border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
 .empty { color: var(--muted); padding: 10px 2px; list-style: none; }
+#pastfix-card { margin-top: 16px; }
+.pastfixes { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.pastfixes li { padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-2); }
+.pastfixes li.fix-hit { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.pf-head { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.pf-head .subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-head a { color: var(--accent); text-decoration: none; }
+.pf-head a:hover { text-decoration: underline; }
+.pastfixes .tag.fn-link { cursor: pointer; }
+.pastfixes .tag.is-fix { outline: 1.5px solid var(--ok); }
 
 /* skeletons */
 .skel { list-style: none; height: 74px; border-radius: 10px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }

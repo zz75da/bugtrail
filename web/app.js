@@ -167,7 +167,7 @@ function markChip(id) {
 
 function pick(s) {
   if (!s) return;
-  current = { id: s.id, title: s.title, text: s.text, url: s.url || "", vector: s.query_vector, fix: s.fix || null };
+  current = { id: s.id, title: s.title, text: s.text, url: s.url || "", vector: s.query_vector, fix: s.fix || null, created: s.created || "" };
   $("issue").value = (s.title ? s.title + "\n\n" : "") + s.text;
   markChip(s.id);
   $("search-mode").textContent = "Hybrid search: BM25 + vector, fused in Cypher";
@@ -180,6 +180,7 @@ function loadBench(row, run = true) {
     text: row.text,
     url: "",
     vector: row.query_vector,
+    created: row.created,
     fix: { functions: row.gold_functions, files: row.gold_files, source: `SWE-bench ${row.id} gold patch, one of the frozen 150`, frozen_rank: row.fn_rank, ranked_of: row.fn_ranked_of },
   };
   $("issue").value = row.text;
@@ -219,7 +220,7 @@ $("gh-form").addEventListener("submit", async (e) => {
     if (res.status === 404) throw new Error("GitHub says this issue doesn't exist or isn't public.");
     if (!res.ok) throw new Error(`GitHub answered ${res.status}.`);
     const d = await res.json();
-    current = { id: `gh-${m[3]}`, title: d.title || "", text: d.body || "", url: d.html_url, vector: null, fix: null };
+    current = { id: `gh-${m[3]}`, title: d.title || "", text: d.body || "", url: d.html_url, vector: null, fix: null, created: d.created_at || "" };
     $("issue").value = `${current.title}\n\n${current.text}`;
     markChip("");
     const other = `${m[1]}/${m[2]}`.toLowerCase() !== "psf/requests";
@@ -260,7 +261,7 @@ async function runTriage() {
   $("go").disabled = true;
   $("suspects").replaceChildren(el("li", { class: "skel" }), el("li", { class: "skel" }), el("li", { class: "skel" }));
   try {
-    const args = current ? { text: current.text, title: current.title, url: current.url, vector: current.vector || null } : { text };
+    const args = current ? { text: current.text, title: current.title, url: current.url, vector: current.vector || null, created: current.created || "" } : { text };
     const r = await call("triage", { ...args, k: 5 });
     const log = logEntries;
     logEntries = []; // the rerun below is bookkeeping, not part of the triage's log
@@ -289,6 +290,7 @@ function render(r) {
   $("suspects-meta").textContent = `top ${r.suspects.length} of the graph`;
   renderFix(r);
   renderSuspects(r);
+  renderPastFixes(r);
   drawGraph(r);
   renderTabs(r);
   $("replay").disabled = !r.suspects.length;
@@ -327,6 +329,68 @@ function renderFix(r) {
     el("div", { class: "src" }, f.source, f.frozen_rank !== undefined ? ". The benchmark ran on the bug's own commit; this graph is a newer psf/requests, so ranks can differ." : "."),
   );
   box.hidden = false;
+}
+
+// Similar past fixes: issue -> similar commit -> the functions it MODIFIED
+function renderPastFixes(r) {
+  const card = $("pastfix-card");
+  const pf = r.past_fixes || [];
+  const cutoff = r.input.created_at ? `commits before ${fmtDate(r.input.created_at)}, when the issue was filed` : "all commits in the graph";
+  $("pastfix-meta").textContent = cutoff;
+  const fix = new Set(current?.fix?.functions || []);
+  const base = (r.repo_url || "").replace(/\/$/, "");
+  card.hidden = false;
+  if (!pf.length) {
+    $("pastfixes").replaceChildren(
+      el("li", { class: "empty" }, r.input.created_at ? "No commit in this graph is older than the issue: the graph's history window starts in May 2014." : "No similar commit in the graph's history."),
+    );
+    return;
+  }
+  $("pastfixes").replaceChildren(
+    ...pf.map((c) => {
+      const hit = c.modified.some((q) => fix.has(q));
+      const subject = [];
+      let rest = c.subject;
+      // `#123` -> a link to the issue or PR (GitHub redirects /issues/N to a PR when it is one)
+      for (const m of c.subject.matchAll(/#(\d+)/g)) {
+        const i = rest.indexOf(m[0]);
+        if (i < 0 || !c.refs.includes(Number(m[1])) || !base) continue;
+        subject.push(rest.slice(0, i), el("a", { href: `${base}/issues/${m[1]}`, target: "_blank", rel: "noopener" }, m[0]));
+        rest = rest.slice(i + m[0].length);
+      }
+      subject.push(rest);
+      const fns = c.modified.map((q) =>
+        el("span", { class: `tag k-function fn-link${fix.has(q) ? " is-fix" : ""}`, "data-kind": "fn", title: q + (fix.has(q) ? " (changed by the real fix)" : ""), role: "button", tabindex: "0", onclick: () => openDrawer(q), onkeydown: (e) => e.key === "Enter" && openDrawer(q) }, short(q)),
+      );
+      const more = c.modified_total > c.modified.length ? [el("span", { class: "muted small" }, `+${c.modified_total - c.modified.length}`)] : [];
+      return el(
+        "li",
+        { class: hit ? "fix-hit" : "" },
+        el(
+          "div",
+          { class: "pf-head" },
+          base ? el("a", { href: `${base}/commit/${c.sha}`, target: "_blank", rel: "noopener" }, el("code", {}, c.sha.slice(0, 8))) : el("code", {}, c.sha.slice(0, 8)),
+          el("span", { class: "muted small" }, fmtDate(c.date)),
+          el("span", { class: "subject", title: c.subject }, ...subject),
+          hit ? el("span", { class: "fix-badge" }, "changed the fixed function") : null,
+        ),
+        el(
+          "div",
+          { class: "path" },
+          el("span", { class: "tag k-issue", "data-kind": "issue" }),
+          el("span", { class: "arrow", "aria-hidden": "true" }, "→"),
+          el("span", { class: "tag k-edge", "data-kind": "" }, `similar (${c.ranks.map((x) => x.replace("bm25#", "keyword #").replace("vector#", "meaning #")).join(", ")})`),
+          el("span", { class: "arrow", "aria-hidden": "true" }, "→"),
+          el("span", { class: "tag k-commit", "data-kind": "commit" }, c.sha.slice(0, 8)),
+          el("span", { class: "arrow", "aria-hidden": "true" }, "→"),
+          el("span", { class: "tag k-edge", "data-kind": "" }, "MODIFIED"),
+          el("span", { class: "arrow", "aria-hidden": "true" }, "→"),
+          ...(fns.length ? fns : [el("span", { class: "muted small" }, "no production function")]),
+          ...more,
+        ),
+      );
+    }),
+  );
 }
 
 function pathChips(path) {
