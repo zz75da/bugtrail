@@ -1,6 +1,7 @@
 # Private study notes and local master prompt, never commit
 private/
 docs/BUGTRAIL_CLAUDE_CODE_PROMPT.md
+docs/PHASE7_9_PROMPT.md
 
 # Python
 __pycache__/
