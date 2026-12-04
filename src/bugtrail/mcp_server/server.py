@@ -139,6 +139,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     ap.add_argument("--hash-embedder", action="store_true", help="tests only: no model download")
     args = ap.parse_args(argv)
+    from bugtrail.paths import resolve_store
+
+    args.db = resolve_store(args.db)  # stderr only: stdout is the MCP stdio channel
     if args.hash_embedder:
         from bugtrail.ingest.embed import HashEmbedder
 

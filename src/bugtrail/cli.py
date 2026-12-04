@@ -480,6 +480,10 @@ def main(argv: list[str] | None = None) -> int:
     with contextlib.suppress(AttributeError, ValueError):  # Windows consoles: never crash on
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a non-ASCII issue title
     args = build_parser().parse_args(argv)
+    if getattr(args, "db", None) and args.command != "index":
+        from bugtrail.paths import resolve_store
+
+        args.db = resolve_store(args.db, quiet=getattr(args, "json", False))
     handlers = {
         "triage": cmd_triage,
         "describe": cmd_describe,

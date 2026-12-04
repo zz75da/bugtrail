@@ -17,12 +17,13 @@ from pathlib import Path
 from typing import Protocol
 
 from bugtrail.ingest.ast_parser import FunctionInfo, split_identifier
+from bugtrail.paths import default_cache_dir
 
 MODEL = "BAAI/bge-small-en-v1.5"
 DIM = 384
 # BGE v1.5 retrieval instruction, prepended to queries only (documents are embedded as-is)
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
-DEFAULT_CACHE_DIR = Path(os.environ.get("BUGTRAIL_CACHE", "cache"))
+DEFAULT_CACHE_DIR = default_cache_dir()  # `cache/` in a clone, a per-user folder elsewhere
 
 
 class Embedder(Protocol):

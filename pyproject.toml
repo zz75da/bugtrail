@@ -34,6 +34,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/bugtrail"]
 
+# the psf/requests demo store, so `uvx --from git+... bugtrail triage <url>` works anywhere
+[tool.hatch.build.targets.wheel.force-include]
+"data/bugtrail.rl" = "bugtrail/demo/bugtrail.rl"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "spikes"]

@@ -197,9 +197,10 @@ psf/requests benchmark bugs have any pre-issue commit at all. For 9 of these 18,
 
 ### 7.5 dev6 size, sensitivity and how fragile the choice is
 
-**dev6 is 68 bugs**, not 6: "6" is the phase number. The bugs come from 6 repos disjoint
-from the frozen split (marshmallow, astroid, fastapi, and others in
-`data/swebench_dev6.jsonl`).
+**dev6 is 68 bugs**, not 6: "6" is the phase number. The bugs come from 3 repos disjoint
+from the frozen split: marshmallow, astroid and fastapi (`data/swebench_dev6.jsonl`).
+(Corrected during the frozen run: this sentence first said "6 repos". It was a typo, and
+nothing else changed.)
 
 - 60 of the 68 are history-covered (§7.4), so no larger dev set with more pre-issue history
   exists to re-tune on.
