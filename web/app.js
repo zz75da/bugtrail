@@ -144,7 +144,25 @@ const LAYOUT = () => ({
   spacingFactor: 1.1,
   padding: 20,
   animate: false,
+  stop: (e) => declutter(e.cy),
 });
+
+// Rows with nodes closer than a label's width get diagonal labels (parallel, not overlapping).
+function declutter(g) {
+  const rows = new Map();
+  g.nodes().forEach((n) => {
+    const y = Math.round(n.position("y"));
+    rows.set(y, [...(rows.get(y) || []), n]);
+  });
+  for (const row of rows.values()) {
+    const xs = row.map((n) => n.position("x")).sort((a, b) => a - b);
+    const gap = Math.min(Infinity, ...xs.slice(1).map((x, i) => x - xs[i]));
+    const crowded = gap < 90;
+    for (const n of row) {
+      n.style(crowded ? { "text-rotation": 0.6, "text-max-width": 130, "text-margin-x": 42, "text-margin-y": 26 } : { "text-rotation": 0, "text-margin-x": 0, "text-margin-y": 4 });
+    }
+  }
+}
 
 const COLORS = { issue: "#7a5cff", Function: "#1f7a8c", test: "#e09f3e", File: "#556b2f", Commit: "#8c8c8c", Class: "#9b2915" };
 
