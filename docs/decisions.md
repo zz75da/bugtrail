@@ -415,6 +415,19 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
   which edge). That's explanation, not accuracy, and the README says so.
 - **Later changes** to test selection are post-hoc variants, tuned on dev only and labelled.
 
+### D41. Post-hoc "specific tests" for the product (dev6-tuned, labelled, not a result)
+- **Problem seen in the demo:** tests reached through hub functions (`requests.api.request`
+  is called by most tests) filled the list with unrelated tests.
+- **Decision:** `rank_tests` gained opt-in switches (`TestWeights.hub_share`, `specificity`,
+  `name_overlap`, `agg`). The product (CLI, bot, browser) uses
+  `hub=0.2|spec=0.5|name=0.5|sum` and shows 5 tests with a one-line reason each.
+- **Tuning:** on dev6 only (36 variants, `tune-specific`). test_hit@5 was 0.40 vs 0.27 on
+  just 15 bugs at test level. It is weak evidence, reported as such, and never run on the
+  150. The WP3 systems and their numbers are unchanged: the switches default to off.
+- **Traceback weighting (optional item):** skipped. Favouring the deepest library frame
+  would need its own dev tuning, and D33 is already unmeasured. Adding a second unmeasured
+  knob before submission isn't worth the risk.
+
 ## Phase 7 (Tier 2): the bot and the browser
 
 ### D38. Browser demo: Relate WASM, graph as JSON, triage ported to JS

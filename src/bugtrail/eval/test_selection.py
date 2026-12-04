@@ -392,6 +392,69 @@ def tune(limit: int | None = None) -> dict[str, Any]:
     return cfg
 
 
+SPECIFIC_OUT = Path("data/test_selection_specific.json")
+
+
+def specific_variants() -> dict[str, TestWeights]:
+    base = json.loads(CONFIG.read_text(encoding="utf-8"))["weights"]
+    out = {}
+    grid = itertools.product((0.0, 0.2), (0.0, 0.5, 1.0), (0.0, 0.5, 1.0), ("sum", "max"))
+    for hub, spec, ov, agg in grid:
+        name = f"hub={hub}|spec={spec}|name={ov}|{agg}"
+        out[name] = TestWeights(**base, hub_share=hub, specificity=spec, name_overlap=ov, agg=agg)
+    return out
+
+
+def tune_specific(limit: int | None = None) -> dict[str, Any]:
+    """Post-hoc D41: the browser's "specific tests" variant, tuned on dev6 ONLY. Selection:
+    test_hit@5 (the product shows 5 tests), then file_recall@3. Never run on the 150."""
+    variants = specific_variants()
+    mode = json.loads(CONFIG.read_text(encoding="utf-8"))["file_mode"]
+    insts = load_instances("dev6")[:limit]
+    labels = _labels_for(insts)
+    emb = _embedder()
+    per: dict[str, list[dict[str, float]]] = {v: [] for v in variants}
+    for i, inst in enumerate(insts, 1):
+        if not store_path(inst).exists():
+            continue
+        gold = gold_for(repo_dir(inst), inst.base_commit, inst.patch)
+        if not in_benchmark(inst, gold.files):
+            continue
+        tb = Toolbox.open(store_path(inst), emb)
+        try:
+            gt = ground_truth(tb.conn, tb.repo, labels[inst.instance_id])
+            suspects = tb.retriever().retrieve(inst.problem_statement, TOP_SUSPECTS)
+            for v, w in variants.items():
+                lst = [
+                    (t["test"], t["file"], t["score"])
+                    for t in rank_tests(
+                        tb, suspects, k=POOL, w=w, issue_text=inst.problem_statement
+                    )
+                ]
+                files = files_from_tests(by_rank(lst), mode)
+                per[v].append(metrics([q for q, _, _ in lst], files, gt))
+        finally:
+            tb.close()
+        print(f"[{i}/{len(insts)}] {inst.instance_id}", flush=True)
+
+    def avg(v: str, m: str) -> float:
+        vals = [x[m] for x in per[v] if not math.isnan(x[m])]
+        return round(mean(vals), 4) if vals else float("nan")
+
+    keys = ("test_hit@5", "file_recall@3", "test_hit@10", "test_recall@5")
+    scores = {v: {m: avg(v, m) for m in keys} for v in variants}
+    best = max(variants, key=lambda v: (scores[v]["test_hit@5"], scores[v]["file_recall@3"]))
+    cfg = {
+        "tuned_on": "dev6",
+        "post_hoc": "D41: chosen after the WP3 run; not measured on the frozen 150",
+        "chosen": best,
+        "n_bugs": len(per[best]),
+        "scores": scores,
+    }
+    SPECIFIC_OUT.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    return cfg
+
+
 def report(rows: list[dict[str, Any]], vname: str) -> str:
     keys = {s: f"{s}|{vname}" for s in SYSTEMS if s != "name_match"}
     keys["name_match"] = "name_match|-"
@@ -455,6 +518,46 @@ def report(rows: list[dict[str, Any]], vname: str) -> str:
     return "\n".join(lines)
 
 
+def detail(run_dir: Path) -> str:
+    """Descriptive tables from a finished run's saved rows (nothing is re-run): 95% bootstrap
+    CIs for every system at every k, and paired comparisons of the graph systems against
+    both text baselines. Only H1/H2 are confirmatory; everything here is uncorrected."""
+    rows = [json.loads(x) for x in (run_dir / "instances.jsonl").open(encoding="utf-8")]
+    vname = "frozen"  # run() stores the one pre-registered config under this name
+
+    def key(s: str) -> str:
+        return "name_match|-" if s == "name_match" else f"{s}|{vname}"
+
+    levels = [
+        ("(b) test-file level", "test_files", [f"file_recall@{k}" for k in FILE_KS] + ["file_mrr"]),
+        ("(a) test level", "f2p_existing", ["test_hit@5", "test_hit@10", "test_recall@10"]),
+    ]
+    out = []
+    for title, scope, cols in levels:
+        sub = [r for r in rows if r["gt"][scope]]
+        out += [f"### {title}, n = {len(sub)}", "", "| System | " + " | ".join(cols) + " |"]
+        out.append("|---|" + "---|" * len(cols))
+        for s in SYSTEMS:
+            if s == "name_match" and scope == "f2p_existing":
+                continue
+            cells = []
+            for c in cols:
+                m, lo, hi = bootstrap_ci([r["results"][key(s)]["metrics"][c] for r in sub])
+                cells.append(f"{m:.2f} [{lo:.2f}, {hi:.2f}]")
+            out.append(f"| {s} | " + " | ".join(cells) + " |")
+        out += ["", "Paired (difference = system minus baseline, sign test, no correction):", ""]
+        for sys_ in ("fused", "graph_top5"):
+            for base in ("bm25_tests", "vector_tests"):
+                for c in cols:
+                    p = paired(
+                        [r["results"][key(base)]["metrics"][c] for r in sub],
+                        [r["results"][key(sys_)]["metrics"][c] for r in sub],
+                    )
+                    out.append(f"- {sys_} vs {base}, {c}: {p.text()}")
+        out.append("")
+    return "\n".join(out)
+
+
 def run(split: str, limit: int | None = None) -> Path:
     cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
     variants = {"frozen": {"weights": cfg["weights"], "file_mode": cfg["file_mode"]}}
@@ -504,9 +607,21 @@ def main(argv: list[str] | None = None) -> None:
     r = sub.add_parser("run")
     r.add_argument("--split", default="fresh")
     r.add_argument("--limit", type=int)
+    s = sub.add_parser("tune-specific", help="post-hoc D41 variant, dev6 only")
+    s.add_argument("--limit", type=int)
+    d = sub.add_parser("detail", help="CIs + paired tables from a finished run (no re-run)")
+    d.add_argument("run_dir", type=Path)
     args = ap.parse_args(argv)
-    if args.cmd == "eligibility":
+    if args.cmd == "detail":
+        print(detail(args.run_dir))
+    elif args.cmd == "eligibility":
         print(eligibility(args.split))
+    elif args.cmd == "tune-specific":
+        cfg = tune_specific(args.limit)
+        best = cfg["chosen"]
+        base = "hub=0.0|spec=0.0|name=0.0|sum"
+        print(f"chosen {best} on {cfg['n_bugs']} dev6 bugs: {cfg['scores'][best]}")
+        print(f"measured config ({base}): {cfg['scores'][base]}")
     elif args.cmd == "tune":
         cfg = tune(args.limit)
         print(json.dumps({k: v for k, v in cfg.items() if k != "scores"}, indent=2))

@@ -31,12 +31,14 @@ benchmark (scored here in Phase 5b, then once more in Phase 6 with a pre-registe
 
 ## Phase 7 WP3 (4 Dec 2026): test selection on the same 150
 
-Full report: [test_selection_results.md](test_selection_results.md). Pre-registered H1
-(graph + BM25 fused vs BM25 over tests, right test file in the top 3) **did not pass**:
-+0.003 [−0.050, +0.057], Holm p = 1.00. Vector search over test functions was best
-(0.67); graph edges alone reached 0.56 and lost to it (p = 0.003), though they beat the
-"test name contains the function name" heuristic by +0.24. Tests in `bugtrail triage` stay
-graph-based for their explanation, not their accuracy.
+Full report: [test_selection_results.md](test_selection_results.md). **No measured win for
+the graph.** Pre-registered main measurement (test-file level, n = 149), H1 graph + BM25
+fused vs BM25 over tests, right test file in the top 3: +0.003 [−0.050, +0.057], Holm
+p = 1.00; no k (1, 3, 5) or MRR shows a significant difference. Vector search over test
+functions was best (0.67 [0.59, 0.74]); graph edges alone reached 0.56 [0.48, 0.64] and were
+significantly worse (−0.106, p = 0.003). They beat the "test file named after the function's
+file" heuristic by +0.24. Test level (n = 61, secondary): same picture. Tests in
+`bugtrail triage` stay graph-based for their explanation, not their accuracy.
 
 ![results](img/results_fresh.png)
 

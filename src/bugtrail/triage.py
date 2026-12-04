@@ -335,6 +335,45 @@ class TestWeights:
     hooks: float = W_HOOK
     co_changed: float = W_CO
     uniform: bool = False  # True: every suspect counts the same (gold functions have no order)
+    # Post-hoc "specific tests" variant (D41, tuned on dev6 only, not measured on the 150).
+    # All off by default, so the WP3 systems keep exactly their measured behaviour.
+    hub_share: float = 0.0  # > 0: ignore suspects tested by more than this share of all tests
+    specificity: float = 0.0  # TESTS score / (tests covering the suspect) ** specificity
+    name_overlap: float = 0.0  # bonus x share of the test name's words found in the issue
+    agg: str = "sum"  # "max": a test scores by its single best (most specific) suspect
+
+
+# The product's tests to run (browser, CLI, bot): the D41 variant, chosen on dev6.
+# data/test_selection_specific.json: hub=0.2|spec=0.5|name=0.5|sum ("max" tied on dev6)
+SPECIFIC = TestWeights(hub_share=0.2, specificity=0.5, name_overlap=0.5, agg="sum")
+K_TESTS = 5
+
+Q_TEST_COUNTS = """
+UNWIND $qs AS q
+OPTIONAL MATCH (t:Function)-[:TESTS]->(f:Function {qname: q})
+WHERE t.is_test = true
+RETURN q AS qname, count(DISTINCT t) AS n
+"""
+Q_TEST_TOTAL = "MATCH (t:Function) WHERE t.repo = $repo AND t.is_test = true RETURN count(t) AS n"
+
+
+def issue_words(text: str) -> set[str]:
+    """Lower-case words of the issue (identifiers split), stop words and 1-2 letters dropped."""
+    from bugtrail.ingest.ast_parser import split_identifier
+    from bugtrail.retrieval.bm25 import STOP_WORDS
+
+    words = set()
+    for tok in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", text):
+        words.update(split_identifier(tok))
+    return {x for x in words if len(x) > 2 and x not in STOP_WORDS}
+
+
+def test_name_words(test_qname: str) -> list[str]:
+    """`tests.test_utils.TestX.test_get_auth_from_url` -> [get, auth, from, url]."""
+    from bugtrail.ingest.ast_parser import split_identifier
+
+    name = test_qname.rsplit(".", 1)[-1]
+    return [x for x in dict.fromkeys(split_identifier(name)) if x not in ("test", "tests")]
 
 
 def rank_tests(
@@ -343,15 +382,24 @@ def rank_tests(
     frames: list[dict[str, Any]] | None = None,
     k: int = 8,
     w: TestWeights | None = None,
+    issue_text: str = "",
 ) -> list[dict[str, Any]]:
     """Tests linked to the suspects through the graph, best first. A test's score sums,
     over suspects, 1/rank x edge weight (TESTS, IMPLEMENTS_HOOK, CO_CHANGED x min(1, n/3));
-    test frames from a traceback come first."""
+    test frames from a traceback come first. The D41 options (hub filter, specificity, max
+    aggregation, name overlap with the issue) are off unless `w` turns them on."""
     w = w or TestWeights()
     frames = frames or []
     qs = [h.qname for h in suspects]
     rank = {q: i for i, q in enumerate(qs)}
     best: dict[str, dict[str, Any]] = {}
+    n_tests: dict[str, int] = {}
+    hubs: set[str] = set()
+    if w.hub_share > 0 or w.specificity > 0:
+        n_tests = {r["qname"]: r["n"] for r in _rows(tb, Q_TEST_COUNTS, {"qs": qs})}
+    if w.hub_share > 0:
+        total = (_rows(tb, Q_TEST_TOTAL, {"repo": tb.repo}) or [{"n": 0}])[0]["n"] or 1
+        hubs = {q for q, n in n_tests.items() if n / total > w.hub_share}
 
     def offer(test: str, file: str, module: str | None, score: float, reason: str, **kw: Any):
         cur = best.get(test)
@@ -365,7 +413,10 @@ def rank_tests(
                 **kw,
             }
         else:
-            cur["score"] += score  # several suspects point at it: it is a better pick
+            if w.agg == "max":
+                cur["score"] = max(cur["score"], score)
+            else:
+                cur["score"] += score  # several suspects point at it: it is a better pick
             if score > cur.get("_top", 0):
                 cur.update(reason=reason, **kw)
         best[test]["_top"] = max(best[test].get("_top", 0), score)
@@ -394,10 +445,16 @@ def rank_tests(
         rows += _rows(tb, q, {"qs": qs})
     for r in rows:
         s = r["suspect"]
+        if s in hubs:  # e.g. requests.api.request: almost every test calls it
+            continue
         prio = 1.0 if w.uniform else 1.0 / (rank[s] + 1)
         name = f"`{_short(s)}` (suspect #{rank[s] + 1})"
         if r["edge"] == "TESTS":
             score, reason = w.tests * r["conf"] * prio, f"tests {name}"
+            if w.specificity > 0:
+                n = max(1, n_tests.get(s, 1))
+                score /= n**w.specificity
+                reason = f"tests {name}, one of {n} tests that cover it"
         elif r["edge"] == "IMPLEMENTS_HOOK":
             score = w.hooks * r["conf"] * prio
             reason = f"tests hook `{_short(r['via'])}`, which {name} implements or specifies"
@@ -407,6 +464,16 @@ def rank_tests(
         if score <= 0:
             continue
         offer(r["test"], r["file"], r["module"], score, reason, edge=r["edge"], suspect=s)
+    if w.name_overlap > 0 and issue_text:
+        words = issue_words(issue_text)
+        for t in best.values():
+            if t.get("edge") == "TRACEBACK":
+                continue
+            tw = test_name_words(t["test"])
+            shared = [x for x in tw if x in words]
+            if shared:
+                t["score"] += w.name_overlap * len(shared) / len(tw)
+                t["reason"] += f"; name shares {', '.join(shared[:3])} with the issue"
     out = sorted(best.values(), key=lambda t: (-t["score"], t["test"]))[:k]
     for t in out:
         t.pop("_top", None)
@@ -526,7 +593,7 @@ def _next_actions(r: dict[str, Any]) -> list[str]:
     return acts
 
 
-def triage(tb: Toolbox, issue: Issue, k: int = 5, k_tests: int = 8) -> dict[str, Any]:
+def triage(tb: Toolbox, issue: Issue, k: int = 5, k_tests: int = K_TESTS) -> dict[str, Any]:
     """The full triage result (schema `bugtrail.triage/v1`)."""
     t0 = time.perf_counter()
     if not issue.full_text.strip():
@@ -567,7 +634,7 @@ def triage(tb: Toolbox, issue: Issue, k: int = 5, k_tests: int = 8) -> dict[str,
                 "last_modified": str(fi.get("last_modified") or "")[:10] or None,
             }
         )
-    tests = rank_tests(tb, hits, frame_fns, k_tests)
+    tests = rank_tests(tb, hits, frame_fns, k_tests, w=SPECIFIC, issue_text=issue.full_text)
     node_ids = [t["node_id"] for t in tests]
     mentions = extract_mentions(issue.full_text)
     result: dict[str, Any] = {

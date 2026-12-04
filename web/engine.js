@@ -289,7 +289,7 @@ RETURN fr.i AS i, fn.qname AS qname, fn.file AS file, fn.name AS name, fn.lineno
 
   // ---------------------------------------------------------------- triage
 
-  triage({ text, title = "", url = "", vector = null }, k = 5, kTests = 8) {
+  triage({ text, title = "", url = "", vector = null }, k = 5, kTests = 5) {
     const t0 = performance.now();
     const full = [title, text].filter(Boolean).join("\n\n");
     if (!full.trim()) throw new Error("empty issue");
@@ -365,7 +365,7 @@ RETURN f.qname AS qname, f.lineno AS lineno, f.change_count AS change_count,
         last_modified: fi.last_modified || null,
       };
     });
-    const tests = this.rankTests(hits, frameFns, kTests);
+    const tests = this.rankTests(hits, frameFns, kTests, full);
     const ids = tests.map((t) => t.node_id);
     const result = {
       schema: SCHEMA_VERSION,
@@ -390,21 +390,53 @@ RETURN f.qname AS qname, f.lineno AS lineno, f.change_count AS change_count,
       co_change_warnings: this.coChange(hits, 5),
       warnings: [],
     };
+    result.mermaid = mermaid(suspects, tests);
     result.next_actions = nextActions(result);
     result.seconds = round4((performance.now() - t0) / 1000);
     result.truncated = false;
     return result;
   }
 
-  rankTests(suspects, frames, k) {
+  // D41 "specific tests" (post-hoc, dev6-tuned): same switches as Python's TestWeights
+  issueWords(text) {
+    const stop = new Set(this.meta.stop_words);
+    const out = new Set();
+    for (const tok of text.match(/[A-Za-z_][A-Za-z0-9_]*/g) || []) for (const w of this.splitIdentifier(tok)) if (w.length > 2 && !stop.has(w)) out.add(w);
+    return out;
+  }
+
+  testNameWords(test) {
+    return [...new Set(this.splitIdentifier(test.split(".").pop()))].filter((w) => w !== "test" && w !== "tests");
+  }
+
+  rankTests(suspects, frames, k, issueText = "") {
+    const sp = this.meta.specific || {};
     const qs = suspects.map((h) => h.qname);
     const rank = new Map(qs.map((q, i) => [q, i]));
     const best = new Map();
+    let nTests = new Map();
+    let hubs = new Set();
+    if (sp.hub_share > 0 || sp.specificity > 0) {
+      nTests = new Map(
+        this.q(
+          "tests: how many tests cover each suspect",
+          `UNWIND $qs AS q
+OPTIONAL MATCH (t:Function)-[:TESTS]->(f:Function {qname: q})
+WHERE t.is_test = true
+RETURN q AS qname, count(DISTINCT t) AS n`,
+          { qs },
+        ).map((r) => [r.qname, r.n]),
+      );
+    }
+    if (sp.hub_share > 0) {
+      const total = this.q("tests: all test functions", "MATCH (t:Function) WHERE t.repo = $repo AND t.is_test = true RETURN count(t) AS n", { repo: this.repo })[0]?.n || 1;
+      hubs = new Set([...nTests].filter(([, n]) => n / total > sp.hub_share).map(([q]) => q));
+    }
     const offer = (test, file, module, score, reason, extra) => {
       const cur = best.get(test);
       if (!cur) best.set(test, { test, file, node_id: nodeId(test, file, module), score, reason, ...extra, _top: score });
       else {
-        cur.score += score;
+        cur.score = sp.agg === "max" ? Math.max(cur.score, score) : cur.score + score;
         if (score > cur._top) Object.assign(cur, { reason, ...extra });
         cur._top = Math.max(cur._top, score);
       }
@@ -452,14 +484,33 @@ RETURN q AS suspect, t.qname AS test, t.file AS file, fl.module AS module,
     ];
     for (const r of rows) {
       const s = r.suspect;
+      if (hubs.has(s)) continue;
       const prio = 1 / (rank.get(s) + 1);
       const name = `\`${short(s)}\` (suspect #${rank.get(s) + 1})`;
       let score, reason;
-      if (r.edge === "TESTS") [score, reason] = [this.meta.w_tests * r.conf * prio, `tests ${name}`];
-      else if (r.edge === "IMPLEMENTS_HOOK") [score, reason] = [this.meta.w_hook * r.conf * prio, `tests hook \`${short(r.via)}\`, which ${name} implements or specifies`];
+      if (r.edge === "TESTS") {
+        [score, reason] = [this.meta.w_tests * r.conf * prio, `tests ${name}`];
+        if (sp.specificity > 0) {
+          const n = Math.max(1, nTests.get(s) || 1);
+          score /= n ** sp.specificity;
+          reason = `tests ${name}, one of ${n} tests that cover it`;
+        }
+      } else if (r.edge === "IMPLEMENTS_HOOK") [score, reason] = [this.meta.w_hook * r.conf * prio, `tests hook \`${short(r.via)}\`, which ${name} implements or specifies`];
       else [score, reason] = [this.meta.w_co * Math.min(1, r.n / 3) * prio, `changed together with ${name} in ${r.n} past commit(s)`];
       if (score <= 0) continue;
       offer(r.test, r.file, r.module, score, reason, { edge: r.edge, suspect: s });
+    }
+    if (sp.name_overlap > 0 && issueText) {
+      const words = this.issueWords(issueText);
+      for (const t of best.values()) {
+        if (t.edge === "TRACEBACK") continue;
+        const tw = this.testNameWords(t.test);
+        const shared = tw.filter((w) => words.has(w));
+        if (shared.length) {
+          t.score += (sp.name_overlap * shared.length) / tw.length;
+          t.reason += `; name shares ${shared.slice(0, 3).join(", ")} with the issue`;
+        }
+      }
     }
     return [...best.values()]
       .sort((a, b) => b.score - a.score || cmp(a.test, b.test))
@@ -667,6 +718,75 @@ export function fileRanking(hits, mode) {
     return [f, v];
   });
   return scored.sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]));
+}
+
+// Port of triage._mermaid: the evidence graph in the bot comment.
+export function mermaid(suspects, tests) {
+  const nodes = new Map();
+  const edges = [];
+  const shapes = { start: (l) => `(["${l}"])`, fn: (l) => `["${l}"]`, file: (l) => `[("${l}")]`, test: (l) => `[/"${l}"/]` };
+  const nid = (name, kind) => {
+    if (!nodes.has(name)) {
+      const i = `n${nodes.size}`;
+      const label = kind === "start" || kind === "file" ? name : short(name);
+      nodes.set(name, [i, i + shapes[kind](label.replace(/"/g, "'"))]);
+    }
+    return nodes.get(name)[0];
+  };
+  const edge = (a, b, label) => {
+    const clean = label.replace(/\|/g, "/").replace(/`/g, "").replace(/#/g, " ").replace(/\+/g, " + ");
+    const e = `  ${a} -->|"${clean}"| ${b}`;
+    if (!edges.includes(e)) edges.push(e);
+  };
+  for (const s of suspects) {
+    const p = s.evidence_path || [];
+    if (p.length < 3) continue;
+    let prev = nid({ query: "issue", traceback: "traceback" }[p[0]] || p[0], "start");
+    for (let i = 1; i < p.length - 1; i += 2) {
+      const dst = p[i + 1];
+      const kind = dst.endsWith(".py") ? "file" : "fn";
+      const label = p[i].startsWith("<-") ? p[i].slice(2) + " (reverse)" : p[i];
+      const cur = nid(dst, kind);
+      edge(prev, cur, label);
+      prev = cur;
+    }
+  }
+  for (const t of tests.slice(0, 5)) if (t.suspect) edge(nid(t.test, "test"), nid(t.suspect, "fn"), t.edge);
+  return ["flowchart LR", ...[...nodes.values()].map(([, d]) => `  ${d}`), ...edges].join("\n");
+}
+
+const md = (s) => String(s).replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/@/g, "@\u200b");
+
+// Port of triage.render_markdown: the exact comment the GitHub Action posts.
+export function renderMarkdown(r) {
+  const out = ["### BugTrail triage", ""];
+  const sha = (r.store_commit || "").slice(0, 10);
+  out.push(`_Graph of \`${md(r.repo)}\` at \`${sha}\`, ${r.seconds} s, no LLM. Suggestions to start from, not a diagnosis._`);
+  if (r.input.traceback_frames) out.push(`_Traceback: ${r.input.traceback_frames} frames, ${r.input.frames_in_repo} in this repo._`);
+  for (const w of r.warnings) out.push(`> **Warning:** ${md(w)}`);
+  out.push("", "**Next actions**", "");
+  out.push(...(r.next_actions.length ? r.next_actions.map((a, i) => `${i + 1}. ${md(a)}`) : ["_none_"]));
+  out.push("", "**Suspects**", "", "| # | Function | Where | Why |", "|---|---|---|---|");
+  for (const s of r.suspects) out.push(`| ${s.rank} | \`${md(s.qname)}\` | \`${md(s.file)}:${s.line}\` | ${md(s.why)} |`);
+  if (r.tests_to_run.length) {
+    out.push("", "**Tests to run**", "", "```bash", r.pytest_command, "```", "");
+    out.push(...r.tests_to_run.map((t) => `- \`${md(t.node_id)}\`: ${md(t.reason)}`));
+  }
+  if (r.co_change_warnings.length) {
+    out.push("", "**Usually changes with these**", "");
+    for (const w of r.co_change_warnings) {
+      const ex = w.examples.map((q) => `\`${md(short(q))}\``).join(", ");
+      out.push(`- \`${md(w.file)}\`: ${w.shared_commits} of ${w.of_commits} commits (e.g. ${ex})`);
+    }
+  }
+  if (r.recent_commits.length) {
+    out.push("", "<details><summary>Recent commits on the suspects</summary>", "");
+    out.push(...r.recent_commits.map((c) => `- \`${c.sha}\` ${c.date} ${md(c.subject)}`));
+    out.push("", "</details>");
+  }
+  if (r.mermaid) out.push("", "<details><summary>Evidence graph</summary>", "", "```mermaid", r.mermaid, "```", "", "</details>");
+  out.push("", "<sub>[BugTrail](https://github.com/zz75da/bugtrail): report-time triage on a Relate graph (code, tests, git history).</sub>");
+  return out.join("\n");
 }
 
 export function nextActions(r) {

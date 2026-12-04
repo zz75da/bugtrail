@@ -238,6 +238,30 @@ def test_cli_budget_and_mermaid(db: Path, capsys: pytest.CaptureFixture[str]) ->
     assert out.startswith("flowchart LR")
 
 
+def test_specific_tests_variant_switches(tb: Toolbox) -> None:
+    from bugtrail.retrieval import Hit
+    from bugtrail.triage import TestWeights, issue_words, rank_tests, test_name_words
+
+    hits = [Hit(q, f, 1.0) for q, f in [("toyapp.http.make_request", "toyapp/http.py")]]
+    base = rank_tests(tb, hits, k=10)
+    assert base, "the toy repo has tests for make_request"
+    # every covered suspect is a hub at a tiny share: graph tests disappear
+    assert rank_tests(tb, hits, k=10, w=TestWeights(hub_share=1e-9)) == []
+    named = rank_tests(
+        tb, hits, k=10, w=TestWeights(name_overlap=0.5), issue_text="make request fails"
+    )
+    assert any("name shares" in t["reason"] for t in named)
+    spec = rank_tests(tb, hits, k=10, w=TestWeights(specificity=0.5))
+    assert all("tests that cover it" in t["reason"] for t in spec if t["edge"] == "TESTS")
+    assert test_name_words("tests.test_u.T.test_get_auth_from_url") == [
+        "get",
+        "auth",
+        "from",
+        "url",
+    ]
+    assert {"auth", "url"} <= issue_words("get_auth_from_url breaks the URL")
+
+
 def test_cli_markdown_comment_never_echoes_the_issue(
     db: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

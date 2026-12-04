@@ -82,7 +82,26 @@ def export_graph(db: str | Path) -> dict[str, Any]:
             q = f"MATCH (a:{a})-[r:{t}]->(b:{b}) RETURN a.{ak} AS a, b.{bk} AS b{extra}"
             rows = [r.data() for r in conn.execute(q)]
             rels.append({"type": t, "from": [a, ak], "to": [b, bk], "props": props, "rows": rows})
-    return {"version": 1, "meta": meta(), "nodes": nodes, "rels": rels}
+    m = meta()
+    repo = (nodes.get("Repo") or [{}])[0]
+    dates = {c["sha"]: c["date"] for c in nodes.get("Commit", [])}
+    m["commit_date"] = (dates.get(repo.get("commit", "")) or _git_date(repo.get("commit", "")))[:10]
+    return {"version": 1, "meta": m, "nodes": nodes, "rels": rels}
+
+
+def _git_date(sha: str, repo_dir: str = "cache/repos/requests") -> str:
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["git", "-C", repo_dir, "show", "-s", "--format=%cs", sha],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return out.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
 
 
 def meta() -> dict[str, Any]:
@@ -96,7 +115,15 @@ def meta() -> dict[str, Any]:
         MAX_FUNCS_PER_MENTION,
     )
     from bugtrail.tools import _default_config
-    from bugtrail.triage import POOL, TB_INNERMOST, TB_OTHER, W_CO, W_HOOK, W_TESTS
+    from bugtrail.triage import (
+        POOL,
+        SPECIFIC,
+        TB_INNERMOST,
+        TB_OTHER,
+        W_CO,
+        W_HOOK,
+        W_TESTS,
+    )
 
     cfg = _default_config()
     w = cfg["weights"]
@@ -119,13 +146,19 @@ def meta() -> dict[str, Any]:
         "w_tests": W_TESTS,
         "w_hook": W_HOOK,
         "w_co": W_CO,
+        "specific": {
+            "hub_share": SPECIFIC.hub_share,
+            "specificity": SPECIFIC.specificity,
+            "name_overlap": SPECIFIC.name_overlap,
+            "agg": SPECIFIC.agg,
+        },
     }
 
 
 def export_samples(db: str | Path, samples: list[dict[str, str]]) -> list[dict[str, Any]]:
     from bugtrail.ingest.embed import FastEmbedder
     from bugtrail.tools import Toolbox
-    from bugtrail.triage import Issue, triage
+    from bugtrail.triage import Issue, render_markdown, triage
 
     emb = FastEmbedder()
     tb = Toolbox.open(db, emb)
@@ -134,14 +167,20 @@ def export_samples(db: str | Path, samples: list[dict[str, str]]) -> list[dict[s
         for s in samples:
             issue = Issue(text=s["text"], title=s.get("title", ""), url=s.get("url", ""))
             vec = emb.embed_query(issue.full_text)
-            r = triage(tb, issue)
+            r = triage(tb, issue, k=10)
+            extra: dict[str, Any] = {}
+            if s.get("fix"):
+                extra["fix"] = {**s["fix"], "live_rank": live_rank(r, s["fix"]["functions"])}
             out.append(
                 {
                     **s,
+                    **extra,
                     "query_vector": [round(float(x), DIGITS) for x in vec],
                     "query_prefix": QUERY_PREFIX,
-                    "python_suspects": [x["qname"] for x in r["suspects"]],
+                    "python_suspects": [x["qname"] for x in r["suspects"][:5]],
                     "python_tests": [t["test"] for t in r["tests_to_run"]],
+                    # the bot comment for the 5 suspects the page shows (parity check)
+                    "python_markdown": render_markdown(triage(tb, issue)),
                 }
             )
     finally:
@@ -149,15 +188,164 @@ def export_samples(db: str | Path, samples: list[dict[str, str]]) -> list[dict[s
     return out
 
 
-def default_samples() -> list[dict[str, str]]:
+# The frozen comparative benchmark (Phase 6 config, docs/phase6_results.md). Nothing is re-run:
+# ranks come from this run's instances.jsonl. Only the live in-browser ranks are recomputed,
+# because the browser graph is psf/requests at the demo store's commit, not each bug's base.
+FROZEN_RUN = Path("runs/20261203-192417-fresh")
+FROZEN_VARIANT = "hybrid_mentions"
+
+
+def _fresh() -> dict[str, dict[str, Any]]:
+    with Path("data/swebench_fresh.jsonl").open(encoding="utf-8") as f:
+        return {d["instance_id"]: d for d in map(json.loads, f)}
+
+
+def _as_list(v: Any) -> list[Any]:
+    import ast
+
+    if isinstance(v, list):
+        return v
+    return ast.literal_eval(v) if v else []
+
+
+def _num(v: Any) -> float | None:
+    return None if v in (None, "", "None") else float(v)
+
+
+def frozen_rows(run: Path = FROZEN_RUN, variant: str = FROZEN_VARIANT) -> list[dict[str, Any]]:
+    """One row per benchmark bug, straight from the frozen run (no recomputation)."""
+    fresh = _fresh()
+    rows = []
+    with (run / "instances.jsonl").open(encoding="utf-8") as f:
+        for r in map(json.loads, f):
+            if r["variant"] != variant:
+                continue
+            gold = _as_list(r["gold_functions"])
+            top = [t["qname"] for t in _as_list(r["top_functions"])]
+            files = _as_list(r["top_files"])
+            gold_files = _as_list(r["gold_files"])
+            fn_ranks = [top.index(g) + 1 for g in gold if g in top]
+            file_ranks = [files.index(g) + 1 for g in gold_files if g in files]
+            ps = fresh[r["instance_id"]]["problem_statement"]
+            rows.append(
+                {
+                    "id": r["instance_id"],
+                    "repo": r["repo"],
+                    "source": r["source"],
+                    "title": _first_line(ps, 140),
+                    "mentions_code": r["qtype"] == "names_symbol",
+                    "gold_functions": gold,
+                    "gold_files": gold_files,
+                    "fn_rank": min(fn_ranks) if fn_ranks else None,
+                    "fn_ranked_of": len(top),
+                    "file_rank": min(file_ranks) if file_ranks else None,
+                    "file_hit5": _num(r["file_acc@5"]) == 1.0,
+                    "fn_recall10": _num(r["fn_recall@10"]),
+                    "created": fresh[r["instance_id"]]["created_at"][:10],
+                }
+            )
+    rows.sort(key=lambda x: (x["repo"], int(x["id"].rsplit("-", 1)[1])))
+    return rows
+
+
+def live_rank(r: dict[str, Any], gold: list[str]) -> int | None:
+    ranks = [s["rank"] for s in r["suspects"] if s["qname"] in gold]
+    return min(ranks) if ranks else None
+
+
+def export_benchmark(db: str | Path, run: Path = FROZEN_RUN) -> dict[str, Any]:
+    """`web/data/benchmark.json`: all 150 frozen results; requests bugs also carry their text
+    and query vector so the browser can triage them live on its (newer) requests graph."""
+    from bugtrail.ingest.embed import FastEmbedder
+    from bugtrail.tools import Toolbox
+    from bugtrail.triage import Issue, triage
+
+    rows = frozen_rows(run)
+    fresh = _fresh()
+    emb = FastEmbedder()
+    tb = Toolbox.open(db, emb)
+    try:
+        known = {r["q"] for r in tb._rows("MATCH (f:Function) RETURN f.qname AS q")}
+        for row in rows:
+            if row["repo"] != "psf/requests":
+                continue
+            text = fresh[row["id"]]["problem_statement"]
+            issue = Issue(text=text)
+            res = triage(tb, issue, k=10)
+            row["text"] = text
+            row["query_vector"] = [round(float(x), DIGITS) for x in emb.embed_query(text)]
+            row["gold_in_graph"] = [g for g in row["gold_functions"] if g in known]
+            row["live_rank"] = live_rank(res, row["gold_functions"])
+            row["python_suspects"] = [x["qname"] for x in res["suspects"][:5]]
+    finally:
+        tb.close()
+    n = len(rows)
+    return {
+        "run": run.name,
+        "variant": FROZEN_VARIANT,
+        "n": n,
+        "file_hit5": round(sum(r["file_hit5"] for r in rows) / n, 4),
+        "rows": rows,
+    }
+
+
+# Default first: a frozen-benchmark issue that doesn't name the code, whose real fix ranks #1
+# both in the frozen run and on the browser graph (see docs/decisions.md D42).
+DEFAULT_BENCH = "psf__requests-1768"
+
+
+def default_samples() -> list[dict[str, Any]]:
     from bugtrail.triage import fetch_github_issue
 
+    fresh = _fresh()
+    frozen = {r["id"]: r for r in frozen_rows()} if FROZEN_RUN.exists() else {}
+    ps = fresh[DEFAULT_BENCH]["problem_statement"]
+    title, _, body = ps.partition("\n")
+    gold = frozen.get(DEFAULT_BENCH, {})
+    samples: list[dict[str, Any]] = [
+        {
+            "id": DEFAULT_BENCH,
+            "chip": "Auth from URL (benchmark)",
+            "title": title,
+            "text": body.strip(),
+            "fix": {
+                "functions": gold.get("gold_functions", ["requests.utils.get_auth_from_url"]),
+                "source": f"SWE-bench {DEFAULT_BENCH} gold patch, one of the frozen 150",
+                "frozen_rank": gold.get("fn_rank", 1),
+            },
+        }
+    ]
     demo = Path("data/demo_issue.md").read_text(encoding="utf-8")
-    samples = [{"id": "demo", "title": "Redirect issue (data/demo_issue.md)", "text": demo}]
+    title, _, body = demo.partition("\n")
+    samples.append(
+        {
+            "id": "demo",
+            "chip": "Redirect method (tuning set)",
+            "title": title.strip(),
+            "text": body.strip(),
+            "fix": {
+                "functions": ["requests.sessions.SessionRedirectMixin.resolve_redirects"],
+                "source": "SWE-bench psf__requests-1963 gold patch (tuning split: seen during "
+                "development, not one of the 150)",
+            },
+        }
+    )
     try:
         gh = fetch_github_issue("https://github.com/psf/requests/issues/6643")
-        samples.append({"id": "gh6643", "title": gh.title, "text": gh.text, "url": gh.url})
-    except Exception as e:  # noqa: BLE001 (offline: the demo sample is enough)
+        samples.append(
+            {
+                "id": "gh6643",
+                "chip": "#6643 with traceback (a miss)",
+                "title": gh.title,
+                "text": gh.text,
+                "url": gh.url,
+                "fix": {
+                    "functions": ["requests.adapters.HTTPAdapter.request_url"],
+                    "source": "commit 60389df6 (closes #6643); not in SWE-bench",
+                },
+            }
+        )
+    except Exception as e:  # noqa: BLE001 (offline: the other samples are enough)
         print(f"skipping GitHub sample: {e}")
     return samples
 
@@ -172,6 +360,14 @@ def main(argv: list[str] | None = None) -> None:
     (args.out / "graph.json").write_text(json.dumps(g, separators=(",", ":")), encoding="utf-8")
     s = export_samples(args.db, default_samples())
     (args.out / "samples.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
+    if FROZEN_RUN.exists():  # runs/ is not committed: keep the last benchmark.json otherwise
+        b = export_benchmark(args.db)
+        (args.out / "benchmark.json").write_text(
+            json.dumps(b, separators=(",", ":")), encoding="utf-8"
+        )
+        print(f"benchmark.json: {b['n']} bugs, file_hit5 {b['file_hit5']}")
+    else:
+        print(f"{FROZEN_RUN} not found: benchmark.json left as is")
     n = {k: len(v) for k, v in g["nodes"].items()}
     size = (args.out / "graph.json").stat().st_size / 1e6
     print(f"graph.json: {n}, {sum(len(r['rows']) for r in g['rels'])} rels, {size:.1f} MB")

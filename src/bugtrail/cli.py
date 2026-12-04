@@ -83,7 +83,7 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--traceback", help="file holding a Python traceback ('-' for stdin)")
     t.add_argument("--db", default=DEFAULT_DB, help=f"Relate store (default {DEFAULT_DB})")
     t.add_argument("-k", type=int, default=5, help="number of suspects (default 5, max 10)")
-    t.add_argument("--tests", type=int, default=8, help="number of tests to run (default 8)")
+    t.add_argument("--tests", type=int, default=5, help="number of tests to run (default 5)")
     fmt = t.add_mutually_exclusive_group()
     fmt.add_argument(
         "--format",

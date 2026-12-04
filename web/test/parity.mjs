@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { Engine } from "../engine.js";
+import { Engine, renderMarkdown } from "../engine.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = process.argv[2] || join(here, "..", "node_modules", "@relate", "relate-wasm");
@@ -32,9 +32,33 @@ for (const s of samples) {
     console.log("  python tests:", s.python_tests);
     console.log("  wasm   tests:", tests);
   }
+  if (s.python_markdown) {
+    const norm = (m) => m.replace(/, [\d.]+ s, no LLM/, ", N s, no LLM");
+    const mdOk = norm(renderMarkdown(r)) === norm(s.python_markdown);
+    console.log(`${mdOk ? "OK  " : "FAIL"} ${s.id}: bot comment markdown`);
+    if (!mdOk) {
+      failed++;
+      const a = norm(renderMarkdown(r)).split("\n");
+      const b = norm(s.python_markdown).split("\n");
+      const i = a.findIndex((x, j) => x !== b[j]);
+      console.log(`  first difference at line ${i}:\n  python ${b[i]}\n  wasm   ${a[i]}`);
+    }
+  }
   const ft = eng.triage({ text: s.text, title: s.title });
   console.log(`     full-text only: ${ft.suspects.slice(0, 3).map((x) => x.qname).join(", ")}`);
 }
+// every psf/requests benchmark bug: same top 5 suspects as Python on the same graph
+const bench = JSON.parse(readFileSync(join(here, "..", "data", "benchmark.json"), "utf8"));
+let same = 0;
+const live = bench.rows.filter((b) => b.text);
+for (const b of live) {
+  const got = eng.triage({ text: b.text, vector: b.query_vector }).suspects.map((x) => x.qname);
+  if (JSON.stringify(got) === JSON.stringify(b.python_suspects)) same++;
+  else console.log(`FAIL ${b.id}:\n  python ${b.python_suspects}\n  wasm   ${got}`);
+}
+console.log(`${same === live.length ? "OK  " : "FAIL"} benchmark: ${same}/${live.length} requests bugs rank the same top 5`);
+if (same !== live.length) failed++;
+
 const hop = eng.nextHop("requests.adapters.HTTPAdapter.send");
 if (!hop.edges?.length) {
   failed++;

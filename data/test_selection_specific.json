@@ -1,0 +1,224 @@
+{
+  "tuned_on": "dev6",
+  "post_hoc": "D41: chosen after the WP3 run; not measured on the frozen 150",
+  "chosen": "hub=0.2|spec=0.5|name=0.5|sum",
+  "n_bugs": 68,
+  "scores": {
+    "hub=0.0|spec=0.0|name=0.0|sum": {
+      "test_hit@5": 0.2667,
+      "file_recall@3": 0.4482,
+      "test_hit@10": 0.2667,
+      "test_recall@5": 0.0082
+    },
+    "hub=0.0|spec=0.0|name=0.0|max": {
+      "test_hit@5": 0.2667,
+      "file_recall@3": 0.4732,
+      "test_hit@10": 0.2667,
+      "test_recall@5": 0.0082
+    },
+    "hub=0.0|spec=0.0|name=0.5|sum": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.4982,
+      "test_hit@10": 0.3333,
+      "test_recall@5": 0.0749
+    },
+    "hub=0.0|spec=0.0|name=0.5|max": {
+      "test_hit@5": 0.2667,
+      "file_recall@3": 0.4982,
+      "test_hit@10": 0.3333,
+      "test_recall@5": 0.0082
+    },
+    "hub=0.0|spec=0.0|name=1.0|sum": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.4982,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0757
+    },
+    "hub=0.0|spec=0.0|name=1.0|max": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.4982,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0757
+    },
+    "hub=0.0|spec=0.5|name=0.0|sum": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.4482,
+      "test_hit@10": 0.4,
+      "test_recall@5": 0.0249
+    },
+    "hub=0.0|spec=0.5|name=0.0|max": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.4482,
+      "test_hit@10": 0.4,
+      "test_recall@5": 0.0249
+    },
+    "hub=0.0|spec=0.5|name=0.5|sum": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4732,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    },
+    "hub=0.0|spec=0.5|name=0.5|max": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4732,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    },
+    "hub=0.0|spec=0.5|name=1.0|sum": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4732,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    },
+    "hub=0.0|spec=0.5|name=1.0|max": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4732,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    },
+    "hub=0.0|spec=1.0|name=0.0|sum": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.3982,
+      "test_hit@10": 0.4,
+      "test_recall@5": 0.0249
+    },
+    "hub=0.0|spec=1.0|name=0.0|max": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.3982,
+      "test_hit@10": 0.4,
+      "test_recall@5": 0.0249
+    },
+    "hub=0.0|spec=1.0|name=0.5|sum": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4232,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0916
+    },
+    "hub=0.0|spec=1.0|name=0.5|max": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4232,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0916
+    },
+    "hub=0.0|spec=1.0|name=1.0|sum": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4232,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    },
+    "hub=0.0|spec=1.0|name=1.0|max": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4232,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    },
+    "hub=0.2|spec=0.0|name=0.0|sum": {
+      "test_hit@5": 0.2667,
+      "file_recall@3": 0.4732,
+      "test_hit@10": 0.2667,
+      "test_recall@5": 0.0082
+    },
+    "hub=0.2|spec=0.0|name=0.0|max": {
+      "test_hit@5": 0.2667,
+      "file_recall@3": 0.4982,
+      "test_hit@10": 0.2667,
+      "test_recall@5": 0.0082
+    },
+    "hub=0.2|spec=0.0|name=0.5|sum": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.5232,
+      "test_hit@10": 0.3333,
+      "test_recall@5": 0.0749
+    },
+    "hub=0.2|spec=0.0|name=0.5|max": {
+      "test_hit@5": 0.2667,
+      "file_recall@3": 0.5232,
+      "test_hit@10": 0.3333,
+      "test_recall@5": 0.0082
+    },
+    "hub=0.2|spec=0.0|name=1.0|sum": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.5232,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0757
+    },
+    "hub=0.2|spec=0.0|name=1.0|max": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.5232,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0757
+    },
+    "hub=0.2|spec=0.5|name=0.0|sum": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.4482,
+      "test_hit@10": 0.4,
+      "test_recall@5": 0.0249
+    },
+    "hub=0.2|spec=0.5|name=0.0|max": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.4482,
+      "test_hit@10": 0.4,
+      "test_recall@5": 0.0249
+    },
+    "hub=0.2|spec=0.5|name=0.5|sum": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4982,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    },
+    "hub=0.2|spec=0.5|name=0.5|max": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4982,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    },
+    "hub=0.2|spec=0.5|name=1.0|sum": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4982,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    },
+    "hub=0.2|spec=0.5|name=1.0|max": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4982,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    },
+    "hub=0.2|spec=1.0|name=0.0|sum": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.3982,
+      "test_hit@10": 0.4,
+      "test_recall@5": 0.0249
+    },
+    "hub=0.2|spec=1.0|name=0.0|max": {
+      "test_hit@5": 0.3333,
+      "file_recall@3": 0.3982,
+      "test_hit@10": 0.4,
+      "test_recall@5": 0.0249
+    },
+    "hub=0.2|spec=1.0|name=0.5|sum": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4482,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0916
+    },
+    "hub=0.2|spec=1.0|name=0.5|max": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4482,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0916
+    },
+    "hub=0.2|spec=1.0|name=1.0|sum": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4482,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    },
+    "hub=0.2|spec=1.0|name=1.0|max": {
+      "test_hit@5": 0.4,
+      "file_recall@3": 0.4482,
+      "test_hit@10": 0.4667,
+      "test_recall@5": 0.0924
+    }
+  }
+}

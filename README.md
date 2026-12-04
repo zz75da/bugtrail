@@ -52,9 +52,13 @@ uv run bugtrail describe                                                # comman
 tests to run, recent commits on the suspects, and files that usually change with them.
 Traceback frames are used as extra seeds; **this traceback bonus is not part of any
 measured result below** (decision D33).
-Tests to run come from graph edges because they come with a reason. On the 150-bug
-benchmark, text search over test functions picked the right test file as well or better
-([test_selection_results.md](docs/test_selection_results.md)).
+**Test selection: no measured win for the graph.** On the 150-bug benchmark (pre-registered,
+test-file level, n = 149), graph + text fused was no better than text search over tests
+(right test file in the top 3: +0.003, p = 1.00). Graph edges alone did significantly worse
+than vector search over tests (−0.11, p = 0.003)
+([test_selection_results.md](docs/test_selection_results.md)). Tests to run are still built
+from graph edges, for their explanation ("tests `get_auth_from_url`, suspect #1"); the
+graph's role is explanation and next actions, not ranking.
 
 Opt-in local agent (Phase 6, not the default):
 
