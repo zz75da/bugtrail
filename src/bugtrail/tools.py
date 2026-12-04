@@ -21,7 +21,7 @@ from typing import Any
 import relate
 
 from bugtrail.ingest.embed import Embedder
-from bugtrail.retrieval import GraphWeights, file_ranking, make_retriever
+from bugtrail.retrieval import GraphWeights, Retriever, file_ranking, make_retriever
 
 MAX_K = 10
 POOL_K = 30  # internal callers (pool building) may ask for more than a client
@@ -90,16 +90,21 @@ class Toolbox:
     def _unknown(self, qname: str) -> dict[str, Any]:
         return {"error": f"unknown function {qname!r}", "closest": self._closest(qname)}
 
+    def retriever(self, strategy: str | None = None) -> Retriever:
+        """The configured ranking (production code only), as used by search_code and triage."""
+        strategy = strategy or self.config["strategy"]
+        w = GraphWeights(**self.config.get("weights", {}))
+        return make_retriever(
+            strategy, self.conn, self.repo, self.embedder, w, production_only=True
+        )
+
     # ---------- tools ----------
     def search_code(
         self, query: str, k: int = MAX_K, strategy: str | None = None, cap: int = MAX_K
     ) -> dict[str, Any]:
         """Ranked functions (production code only) and files for a natural-language query."""
         k = max(1, min(k, cap))
-        strategy = strategy or self.config["strategy"]
-        w = GraphWeights(**self.config.get("weights", {}))
-        r = make_retriever(strategy, self.conn, self.repo, self.embedder, w, production_only=True)
-        hits = r.retrieve(query, max(k, 30))
+        hits = self.retriever(strategy).retrieve(query, max(k, 30))
         files = file_ranking(hits, self.config.get("file_mode", "sum3"))
         return {
             "functions": [

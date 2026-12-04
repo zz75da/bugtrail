@@ -1,7 +1,33 @@
 # Progress log
 
+## Needs Zobir
+
+- Nothing blocking right now.
+- Optional: set `GITHUB_TOKEN` (a fine-grained token with no permissions is enough) to lift
+  the GitHub API limit from 60 to 5,000 requests/hour for `bugtrail triage <issue URL>`:
+  `$env:GITHUB_TOKEN = "<token>"` (PowerShell) or `export GITHUB_TOKEN=<token>`.
+
 <!-- SUMMARY: rewritten at the end of each autonomous session -->
-## Summary (latest: Phase 6, 4 Dec 2026)
+## Summary (latest: Phase 7 WP1, 4 Dec 2026)
+
+**Plan for Phases 7–9** (your adjustments on Dec 4): WP1 → WP3 (test selection, the last
+chance for a measured graph win) → WP2 (MCP, long-lived servers) → Tier 2. Submit by
+Dec 9 evening if all goes well. The demo leads with hybrid_mentions + graph explanation +
+next actions, with Claude Code as the agent over MCP; qwen3:4b stays opt-in (D32).
+
+**WP1 done: `bugtrail triage`, `describe`, `doctor`** (D33–D35):
+- Input: issue text, a GitHub issue URL (cached), a file, stdin, and/or `--traceback`.
+- Output = next actions: suspects with evidence path + templated "why", tests to run with
+  the pytest command, recent commits, co-change warnings, Mermaid. Text, JSON
+  (`bugtrail.triage/v1`) or Mermaid; `--budget-tokens N` for agents.
+- Traceback frames as seeds (D33) are **unmeasured**: not in any benchmark number.
+- Real issue psf/requests#6643 on the demo store: 5 of 9 frames mapped through
+  `site-packages/requests/...` → `src/requests/...`; the crash-site `HTTPAdapter.send` comes
+  in at #3. 0.1–0.2 s per triage once the embedding model is loaded.
+
+145 tests green, ruff clean. 0.00 € spent.
+
+## Previous summary (Phase 6, 4 Dec 2026)
 
 **Phase 6 go / no-go** (details: `docs/phase6_results.md` §5, D32):
 - **Deterministic loop: keep the code, not as a ranking step.** Same gold functions as one
@@ -358,3 +384,43 @@ Tests: 127 passed. Ruff clean.
   on none.
 - **Measure where time goes before optimising.** Relate is ~0.1 s of a 59 s agent run; the
   LLM is 95%, and on the no-LLM path MCP overhead is 15× the Relate time.
+
+---
+
+## Phase 7 WP1: report-time triage CLI
+
+### Done
+- `src/bugtrail/triage.py`: input gathering (text, GitHub URL with cache, traceback
+  parsing for Python and pytest formats), frame → function mapping (import path aware,
+  name before line, D33), suspects from the frozen hybrid_mentions ranking + frame bonus,
+  tests to run (TESTS / IMPLEMENTS_HOOK / CO_CHANGED + traceback test frames, D35), recent
+  commits, co-change warnings, Mermaid evidence graph, next actions, JSON Schema, token
+  budget compaction, ASCII text report.
+- `src/bugtrail/cli.py`: `bugtrail triage | describe | doctor`, exit codes 0–5 (D34);
+  `[project.scripts]` adds `bugtrail` and `bugtrail-mcp`; `python -m bugtrail` works too.
+- `Toolbox.retriever()`: the one place the configured ranking is built (search_code and
+  triage share it).
+- `tests/test_triage.py` (18 tests): traceback forms, site-packages/src matching,
+  why templates, pytest node ids, crash-site seeding + failing test first, TESTS-edge tests,
+  JSON Schema validation (full and compacted), budget levels, GitHub fetch cached once with
+  no user names, CLI stdout purity, stdin + `--traceback`, every exit code, `describe`
+  completeness, `doctor`, and commits/co-change on the demo store.
+
+### Numbers
+- Triage on the demo store: 0.11–0.18 s once the embedding model is loaded (model load
+  ~3 s, once per process). This is why WP2 keeps a long-lived server per store.
+- psf/requests#6643: 9 frames, 5 in the repo; suspects `api.request`, `api.get`,
+  `HTTPAdapter.send` (innermost frame), `Session.request`, `Session.send`.
+
+### Open questions
+- Hub functions (`Session.request`) bring many commits, so co-change warnings lean towards
+  the files that hubs touch. Fine for now; revisit if the demo looks noisy.
+- Test-ranking weights are hand-set (D35); WP3 measures test selection properly.
+
+### What you learned
+- **Line numbers drift, names don't (again).** Tracebacks come from the reporter's version,
+  the store is at another commit: map frames by name first, by line second.
+- **Installed path ≠ repo path.** `site-packages/requests/api.py` is `src/requests/api.py`
+  in a src-layout repo; the module name links the two.
+- **An agent-facing CLI is a contract.** Clean stdout, a published schema, stable exit
+  codes and a token budget let an agent branch and pay for exactly what it reads.

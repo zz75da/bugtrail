@@ -328,3 +328,45 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
 - **Post-hoc ablation of the 5b → p6 static shift:** hybrid +0.059 is the scoring change
   (+0.058 alone); hybrid_mentions −0.018 is the scoring change (−0.022 alone) with D23 at
   +0.001. Recorded, not acted on.
+
+## Phase 7 (WP1): report-time triage
+
+### D33. Traceback frames become seeds (unmeasured)
+- **Decision:** `bugtrail triage` parses Python and pytest tracebacks found in the issue (or
+  given with `--traceback`). Each frame is mapped to a store function: first by name inside
+  the frame's file (nearest definition if the name repeats), then by line range. The file is
+  matched by repo path or by import path, so `.../site-packages/requests/api.py` finds
+  `src/requests/api.py`. The innermost repo frame adds +1.0 to the function's score (the
+  same weight as an exact function mention); other repo frames add +0.5. Test frames are not
+  suspects: they go first in "tests to run" (the failing test).
+- **Status: unmeasured.** The benchmark numbers (hybrid_mentions, frozen config) do not
+  include this bonus, and no benchmark run has scored it. Docs and README say so; it is
+  never presented as a result.
+- **Why name before line:** the reporter's version and the store's commit differ. On
+  psf/requests#6643, `adapters.py line 486` is in another function at the store's commit,
+  while `send` is still the right `HTTPAdapter.send`.
+- **Alternatives:** line-only (wrong under drift); a separate ranking list fused with RRF
+  (more machinery for an input that is either exact or absent).
+
+### D34. The triage output contract: `bugtrail.triage/v1`, exit codes, token budget
+- **Decision:** `--json` prints only the result on stdout (library output goes to stderr).
+  The JSON Schema is published by `bugtrail describe --json`, and the options listed there
+  are read from the argparse parser, so they can't drift. Exit codes: 0 ok, 1 no suspect,
+  2 usage, 3 input (empty, unreadable, GitHub fetch failed), 4 store, 5 doctor failed.
+  `--budget-tokens N` (4 chars per token) first drops the Mermaid graph, then the
+  evidence-path lists, then trims every list (5 → 3 → 1). It sets `truncated`, and sets
+  `over_budget` if even the smallest form doesn't fit.
+- **Why:** Michael Hunger's "Agent CLI Ergonomics" idea, and the same rules Relate's agent
+  mode follows: stable JSON, exit codes an agent can branch on, output it can afford.
+
+### D35. Next actions are templates over the graph, no LLM
+- **Tests to run:** a test's score is the sum, over suspects, of 1/rank × edge weight:
+  TESTS 1.0, IMPLEMENTS_HOOK 0.5 (tests of the hook partner), CO_CHANGED 0.6 × min(1, n/3).
+  Traceback test frames come first. These weights are hand-set; WP3 measures test selection
+  on the benchmark under its own pre-registration.
+- **Co-change warnings:** production files outside the suspects' files that share at least
+  2 commits with the suspects, counted as distinct commits ("7 of the 63 commits that
+  touched the suspects"). A single shared commit is not reported.
+- **Recent commits:** newest first; authors appear only as the store's 12-hex hash.
+- **GitHub issues:** title + body through the REST API, cached in `cache/issues/`. Only
+  title, body, number, state and URL are kept (no user names). `GITHUB_TOKEN` is optional.

@@ -41,6 +41,21 @@ TODO: Windows PowerShell and macOS/Linux; `uv sync`; `invoke demo`; zero-cost pa
 
 ```powershell
 uv sync
+uv run bugtrail doctor                                                  # environment check
+uv run bugtrail triage https://github.com/psf/requests/issues/6643      # GitHub issue URL
+uv run bugtrail triage --issue-file data/demo_issue.md --json           # bugtrail.triage/v1
+uv run bugtrail triage --issue-file bug.md --traceback crash.txt --budget-tokens 600
+uv run bugtrail describe                                                # commands, exit codes, schema
+```
+
+`triage` returns next actions: suspects (each with its evidence path and a one-line why),
+tests to run, recent commits on the suspects, and files that usually change with them.
+Traceback frames are used as extra seeds; **this traceback bonus is not part of any
+measured result below** (decision D33).
+
+Opt-in local agent (Phase 6, not the default):
+
+```powershell
 uv run python -m bugtrail.agent.run --issue-file data/demo_issue.md --brain det     # no LLM
 uv run python -m bugtrail.agent.run --issue-file data/demo_issue.md --brain qwen3:4b  # local Ollama
 ```

@@ -16,6 +16,10 @@ dependencies = [
     "relate-db==1.5.0",
 ]
 
+[project.scripts]
+bugtrail = "bugtrail.cli:entry"
+bugtrail-mcp = "bugtrail.mcp_server.server:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
