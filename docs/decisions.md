@@ -311,3 +311,20 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
 - **dev6 (68 bugs), file MRR + fn MRR:** agent-4b 1.149 → 1.164, deterministic 1.071 →
   1.096; both choose `anchored` + `sum3`. Small gains on 68 bugs, so likely partly noise;
   the fresh150 run is the real test.
+
+### D32. Phase 6 outcome and go / no-go (after the single frozen run)
+- **Result** ([phase6_results.md](phase6_results.md)): H1 (4b vs deterministic, file MRR)
+  +0.055, Holm p = 0.15, not significant; H2 null; H3 (8b vs 4b) −0.055, not significant.
+  Against one hybrid_mentions call: deterministic −0.037 (p = 0.029), 4b +0.019 (no
+  detectable change). 0 hop rescues in the traces.
+- **Decision:** hybrid_mentions is the default answer; the deterministic loop stays as code
+  (LLM-free brain, CI test, baseline) but not as a ranking step; qwen3:4b stays as an opt-in
+  local mode; qwen3:8b is dropped. Phase 7 puts Claude Code on top of the MCP tools.
+- **Alternatives:** make the 4b agent the default (rejected: 59 s per bug for a gain we
+  could not establish); re-tune hybrid_mentions back to `sum3` on the 150 (rejected: that
+  would be tuning on the benchmark; the 150 are frozen).
+- **Why:** a pre-registered test that does not pass is reported as not passing; the cheap
+  system that is as good stays in front.
+- **Post-hoc ablation of the 5b → p6 static shift:** hybrid +0.059 is the scoring change
+  (+0.058 alone); hybrid_mentions −0.018 is the scoring change (−0.022 alone) with D23 at
+  +0.001. Recorded, not acted on.

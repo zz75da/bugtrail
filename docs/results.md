@@ -10,6 +10,25 @@ fix touches no indexable production file.
 - Run folder: `runs/20261203-081558-fresh/` (not committed).
 - Earlier, smaller results: `docs/results_v1.md` and `docs/results_v2.md` (15 test bugs).
 
+## Phase 6 update (4 Dec 2026): agents on the same 150
+
+Full report: [phase6_results.md](phase6_results.md). The 150 are now a frozen comparative
+benchmark (scored here in Phase 5b, then once more in Phase 6 with a pre-registered config).
+
+| System (Phase 6 config) | file_acc@5 | file MRR | fn R@10 | s/bug |
+|---|---|---|---|---|
+| hybrid_mentions (one Relate search) | 0.75 | 0.75 | 0.54 | < 1 |
+| deterministic loop (same tools, no LLM) | 0.73 | 0.71 | 0.54 | 1.5 |
+| LangGraph agent, qwen3:4b | 0.77 | 0.77 | 0.54 | 59 |
+| LangGraph agent, qwen3:8b (no-mention bugs only, n = 71) | 0.65 | 0.60 | 0.30 | 97 |
+
+- Neither pre-registered primary hypothesis passed (4b vs deterministic: file MRR +0.055,
+  Holm p = 0.15). The 4b agent vs hybrid_mentions: +0.019 [−0.021, +0.060], no detectable
+  change.
+- The agents never used a graph hop to move a gold function up (0 of 150).
+- The D23 test-helper bug below is fixed in Phase 6 (`production_only`, D27): neutral to
+  slightly positive (hybrid +0.006).
+
 ![results](img/results_fresh.png)
 
 ## Bottom line

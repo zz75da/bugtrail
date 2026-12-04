@@ -131,3 +131,21 @@ def test_agent_through_mcp_server(db: Path) -> None:
 
     trace = asyncio.run(go())
     assert trace["pool_order"][0] == "toyapp.config.load_settings"
+
+
+def test_analysis_sources_tell_keyword_from_followup() -> None:
+    from bugtrail.eval.agent_analysis import _sources
+
+    h = lambda q: {"qname": q, "file": "x.py"}  # noqa: E731
+    trace = {
+        "keywords": ["kw"],
+        "lists": {
+            "issue": [h("m.a")],
+            "symbol:b": [h("m.b")],
+            "query:kw": [h("m.c")],
+            "query:follow up": [h("m.c"), h("m.d")],
+        },
+    }
+    assert _sources(trace, {"m.c"}) == ["LLM keyword search", "follow-up query"]
+    assert _sources(trace, {"m.b", "m.a"}) == ["issue search", "symbol lookup"]
+    assert _sources(trace, {"m.z"}) == []

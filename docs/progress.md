@@ -1,44 +1,60 @@
 # Progress log
 
 <!-- SUMMARY: rewritten at the end of each autonomous session -->
-## Summary (latest: Phase 5b, 3 Dec 2026)
+## Summary (latest: Phase 6, 4 Dec 2026)
 
-**Done:**
-- Phases 2 follow-ups, 3, 4 and 5 (earlier session).
-- Phase 5b:
-  - issue-mention seeds, `IMPLEMENTS_HOOK` edges and a narrowed vendored rule;
-  - a clean eval on 150 fresh bugs (requests, pytest, flask) with bootstrap CIs, paired tests
-    and a `names_symbol` / `no_symbol` split.
+**Phase 6 go / no-go** (details: `docs/phase6_results.md` §5, D32):
+- **Deterministic loop: keep the code, not as a ranking step.** Same gold functions as one
+  hybrid_mentions call (fn R@10 identical on all 143 bugs), worse files: file MRR −0.037
+  [−0.071, −0.002], p = 0.029. It stays as the LLM-free brain, the CI test of the tool layer
+  and MCP server, and the agent's baseline.
+- **qwen3:4b: keep, opt-in only.** Best raw numbers (file MRR 0.77, file_acc@5 0.77), but
+  vs hybrid_mentions +0.019 [−0.021, +0.060], no detectable change; fn recall unchanged;
+  59 s per bug, 95% of it LLM time.
+- **qwen3:8b: drop.** Worse than 4b on all no-mention metrics (fn R@10 −0.055) and 97 s
+  per bug.
+- **Phase 7 (from Dec 5):** hybrid_mentions + graph tools over MCP, Claude Code as the agent;
+  the graph's role is explanation and navigation.
 
-108 tests green, ruff clean. 0 € spent.
+**Done in Phase 6:**
+- Tool layer (`bugtrail.tools`), `bugtrail-mcp` server (FastMCP, Relate stores read-only),
+  LangGraph agent with a rule brain and an Ollama brain, dev6 set (D24–D30).
+- `anchored` final ranking from the dev6 error analysis (D31); frozen config committed as
+  `f767ebd` before any run on the 150 (verified with git log).
+- One frozen run on the 150 (det + 4b on all, 8b on the 71 no-mention bugs), the
+  pre-registered report with Holm correction, and post-hoc analyses: paired vs
+  hybrid_mentions, rescue from traces, per-bug change, time split with a Relate query
+  replay (`eval/agent_analysis.py`), static 5b → p6 comparison with each change ablated
+  (`eval/compare_runs.py`).
+- README skeleton, demo runner `python -m bugtrail.agent.run`, `data/demo_issue.md`.
 
-**Clean result (fresh, n = 150):**
-- hybrid_graph File Acc@5 0.74 [0.67, 0.81], File MRR 0.77 [0.71, 0.82], Fn Recall@10 0.55.
-- hybrid: 0.74 / 0.67 / 0.51. bm25: 0.71 / 0.71 / 0.55.
-- Details: `docs/results.md`, chart `docs/img/results_fresh.png`.
+127 tests green, ruff clean. 0.00 € spent (cap 1 €).
 
-**The honest headline: graph edges don't help ranking.**
-- Graph vs the same system without edges: file MRR −0.001 [−0.016, +0.013].
-- The significant +0.10 file MRR over hybrid is mostly a file-aggregation setting (+0.079),
-  plus a borderline effect from mention seeds (+0.023, p = 0.06).
-- `docs/results.md` says this plainly and keeps **explanation** as the graph's role.
+**Results on the frozen comparative benchmark (150 bugs, already scored in Phase 5b):**
+- H1 (4b vs deterministic, file MRR): +0.055 [+0.010, +0.101], sign p = 0.076, Holm 0.15:
+  not significant. H2 (no-mention fn R@10): +0.013, p = 1.0. H3 (8b vs 4b): −0.055, p = 0.13.
+- Rescue: of the 44 bugs where hybrid_mentions has no gold function in its top 10, 4b brings
+  5 in (LLM keyword search 4, symbol lookup 1), 8b 2 of 34, deterministic 0.
+- **Graph navigation: 0 hop rescues** in any trace, including the 34 "gold is 1 hop from the
+  top 3" bugs. No claim that navigation helps ranking.
+- Time: LLM 56 s (4b) / 95 s (8b) per bug; Relate ~0.1 s per bug (55 queries); MCP transport
+  and store opening 1.3–2.9 s.
+- Static shift vs Phase 5b: hybrid +0.059 is the scoring change (+0.058 alone, D23 +0.006);
+  hybrid_mentions −0.018 is no detectable change (CI includes 0, p = 0.83).
 
-**What's weak / broken:**
-- Test-file helpers can be returned (7% of hybrid's top-5 file slots). Found on fresh, so not
-  fixed by protocol (D23): first fix next phase.
-- Issues that don't name the code (47%) have Fn Recall@10 of about 0.3 for every strategy.
-- `relate` still isn't found from my PowerShell tool despite the restart; the code falls back
-  to the full path.
-- Phase 6 not started (needs Ollama models, not allowed).
+**What's weak:**
+- No-mention issues are still at fn R@10 ≈ 0.34 for every system; the small local agents
+  don't fix it.
+- MCP overhead (~1.4 s for 5 calls) dominates the no-LLM path; not yet split into
+  store opening vs transport.
+- The 150 are now used twice; any new claim needs a new pre-registration or a new set.
 
-**Decisions for you to review:**
-- D13 (revised: narrowed), D16–D21 (mentions, ablation, hooks, tune/fresh protocol, using the
-  full SWE-bench set to reach 40+, CIs, question type).
-- D22 (outcome and lesson), D23 (the unfixed bug).
+**Decisions for you to review:** D24–D32 (D30: 8b with thinking off; D31: `anchored`;
+D32: go / no-go).
 
 **Relate feedback drafts** (not sent): `docs/relate_notes.md` → "Feedback to send".
 
-**Study guide:** `private/BugTrail_Study_Guide.docx` regenerated, with a Phase 5b section
+**Study guide:** `private/BugTrail_Study_Guide.docx` regenerated with a Phase 6 section
 (`private/` is git-ignored).
 
 ---
@@ -283,3 +299,62 @@ Tests: 108 passed. Ruff clean.
   on 23 bugs and turned out to be the largest effect on 150.
 - **A graph can still be the product.** Ranking is a text problem when issues name things.
   The graph's job is to answer the next questions: callers, tests, history, hooks.
+
+---
+
+## Phase 6: MCP tools, deterministic loop, LangGraph agent
+
+### Done
+- **Tool layer + MCP** (D25, D27, D28): `bugtrail.tools.Toolbox` (`search_code`,
+  `find_symbol`, `get_code`, `neighbors`, `trace_test`, `co_changed`, `explain_path`,
+  `graph_stats`) over read-only Relate stores; `bugtrail-mcp` (FastMCP, stdio) exposes the
+  same tools. D23 fixed as the `production_only` query filter.
+- **Agent** (`bugtrail.agent.graph`): LangGraph `search → analyze → lookup → pool → judge`,
+  one follow-up allowed. `RuleBrain` (deterministic loop) and `LLMBrain` (Ollama, JSON-schema
+  outputs, D26). Same tools for both, through MCP.
+- **dev6** (D24): 68 bugs from SWE-bench dev/train, used for all tuning; final ranking rules
+  and file modes chosen offline from traces (D29, D31).
+- **Pre-registration:** `docs/phase6_design.md` §4 + `data/phase6_frozen.json`, committed as
+  `f767ebd` before any run on the 150.
+- **Runs on the 150:** static strategies with the p6 config; det + 4b on all 150; 8b on the
+  71 no-mention bugs. Two post-hoc static ablation runs (5b scoring + D23; p6 scoring
+  without D23).
+- **Analysis tools:** `eval/compare_runs.py` (paired run-vs-run), `eval/agent_analysis.py`
+  (rescue, per-bug change, time split, Relate replay), Holm correction in `eval/stats.py`.
+- Demo runner `python -m bugtrail.agent.run`, README skeleton.
+- Tests: `test_anchored_rule_weights_issue_list_and_caps_judge`,
+  `test_analysis_sources_tell_keyword_from_followup`, `test_holm_by_hand`,
+  `test_compare_runs_pairs_by_bug_and_variant`, plus the tool / MCP / agent tests.
+
+### Numbers (frozen comparative benchmark, n = 150, 0 €)
+| System | file_acc@5 | file MRR | fn R@10 | s/bug | tool calls/bug |
+|---|---|---|---|---|---|
+| hybrid_mentions | 0.75 | 0.75 | 0.54 | < 1 | 1 |
+| deterministic | 0.73 | 0.71 | 0.54 | 1.5 | 4.8 |
+| agent-qwen3:4b | 0.77 | 0.77 | 0.54 | 59 | 37.7 |
+| agent-qwen3:8b (no-mention, n = 71) | 0.65 | 0.60 | 0.30 | 97 | 37.9 |
+
+No-mention only: hybrid_mentions 0.62 / 0.61 / 0.34, deterministic 0.61 / 0.55 / 0.34,
+4b 0.70 / 0.65 / 0.35.
+
+Tests: 127 passed. Ruff clean.
+
+### Open questions
+- Would Claude (Phase 7, over MCP) use the graph tools to move a gold function up? The 34
+  one-hop bugs are the natural check; needs a new pre-registration.
+- Where do the ~1.4 s of MCP overhead go (store opening vs stdio transport)?
+- dev6-tuned scoring helped hybrid (+0.058) but not hybrid_mentions (−0.022): is a tuning
+  set from other repositories the right one?
+
+### What you learned
+- **Pre-register, then report what the test says.** The bootstrap CI for H1 excludes 0;
+  the pre-registered sign test with Holm correction does not pass. The pre-registered one
+  is the result.
+- **Compare against the cheapest strong system, not only the planned baseline.** The 4b
+  agent beats the deterministic loop, but the loop itself is worse than one
+  hybrid_mentions call; against that, the agent's gain disappears.
+- **Check the mechanism in the traces.** "The agent navigates the graph" sounds plausible;
+  the traces show it reads neighbours on every bug and uses a hop to rescue a gold function
+  on none.
+- **Measure where time goes before optimising.** Relate is ~0.1 s of a 59 s agent run; the
+  LLM is 95%, and on the no-LLM path MCP overhead is 15× the Relate time.

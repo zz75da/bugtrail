@@ -166,6 +166,34 @@ def test_paired_counts() -> None:
     assert p.mean_diff == pytest.approx((0.5 + 0 - 0.5 + 0.2) / 4)
 
 
+def test_compare_runs_pairs_by_bug_and_variant(tmp_path: Path) -> None:
+    import json
+
+    from bugtrail.eval.compare_runs import compare
+
+    def run(name: str, mrrs: list[float]) -> Path:
+        d = tmp_path / name
+        d.mkdir()
+        rows = [
+            {
+                "instance_id": f"b{i}",
+                "variant": "bm25",
+                "qtype": "no_symbol",
+                "file_mrr": m,
+                "file_acc@5": 1.0,
+                "fn_recall@10": None,
+            }
+            for i, m in enumerate(mrrs)
+        ]
+        (d / "instances.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+        return d
+
+    text = compare(run("a", [0.5, 1.0, 0.0]), run("b", [1.0, 1.0, 0.5]), "5b", "p6")
+    line = next(x for x in text.splitlines() if x.startswith("| bm25 | all | 3 | file_mrr"))
+    assert "| 0.500 | 0.833 | +0.333" in line and "| 2/1/0 |" in line
+    assert "fn_recall@10" not in text  # all None: skipped
+
+
 def test_holm_by_hand() -> None:
     from bugtrail.eval.stats import holm
 
