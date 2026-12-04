@@ -29,6 +29,15 @@ benchmark (scored here in Phase 5b, then once more in Phase 6 with a pre-registe
 - The D23 test-helper bug below is fixed in Phase 6 (`production_only`, D27): neutral to
   slightly positive (hybrid +0.006).
 
+## Phase 7 WP3 (4 Dec 2026): test selection on the same 150
+
+Full report: [test_selection_results.md](test_selection_results.md). Pre-registered H1
+(graph + BM25 fused vs BM25 over tests, right test file in the top 3) **did not pass**:
++0.003 [−0.050, +0.057], Holm p = 1.00. Vector search over test functions was best
+(0.67); graph edges alone reached 0.56 and lost to it (p = 0.003), though they beat the
+"test name contains the function name" heuristic by +0.24. Tests in `bugtrail triage` stay
+graph-based for their explanation, not their accuracy.
+
 ![results](img/results_fresh.png)
 
 ## Bottom line

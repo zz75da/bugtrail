@@ -35,7 +35,8 @@ SCHEMA_VERSION = "bugtrail.triage/v1"
 POOL = 30
 TB_INNERMOST = 1.0  # the crash site: same weight as an exact function mention
 TB_OTHER = 0.5  # other in-repo frames on the call stack
-W_TESTS, W_HOOK, W_CO = 1.0, 0.5, 0.6
+# Tuned on dev6 (data/test_selection_config.json) and measured once on the 150 (WP3, D40)
+W_TESTS, W_HOOK, W_CO = 1.0, 0.0, 0.3
 CHARS_PER_TOKEN = 4  # rough, conservative for JSON
 
 

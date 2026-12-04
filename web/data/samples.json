@@ -403,9 +403,9 @@
    "tests.test_requests.TestRequests.test_header_and_body_removal_on_redirect",
    "tests.test_requests.TestRequests.test_transfer_enc_removal_on_redirect",
    "tests.test_requests.test_requests_are_updated_each_time",
-   "tests.test_lowlevel.test_digestauth_401_count_reset_on_redirect",
-   "tests.test_lowlevel.test_digestauth_only_on_4xx",
-   "tests.test_requests.TestRequests.test_user_agent_transfers"
+   "tests.test_requests.TestPreparingURLs.test_different_connection_pool_for_mtls_settings",
+   "tests.test_requests.TestPreparingURLs.test_different_connection_pool_for_tls_settings_verify_True",
+   "tests.test_requests.TestPreparingURLs.test_different_connection_pool_for_tls_settings_verify_bundle_expired_cert"
   ]
  },
  {

@@ -401,6 +401,20 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
   start on each match. The MCP `triage` tool already takes a URL, and Claude calls it when
   asked. Not robust enough for the value; logged as a possible next step.
 
+## Phase 7 (WP3): test selection
+
+### D40. H1 failed: triage keeps graph-only tests, with the dev6-tuned weights
+- **Result (one run on the 150):** fused vs bm25_tests on file_recall@3 +0.003, Holm
+  p = 1.00; vector search over tests is the best single system (0.67). Graph edges alone
+  lose to it (−0.106, p = 0.003). Full report: `docs/test_selection_results.md`.
+- **Decision:** apply the rule fixed before the run: tests to run stay graph-only, and the
+  README says text search over tests was as good or better. Triage adopts the measured
+  configuration (TESTS 1.0, CO_CHANGED 0.3, hook partners 0) so the product is the system
+  that was measured.
+- **Why keep graph tests at all:** each comes with its reason (which suspect it tests, via
+  which edge). That's explanation, not accuracy, and the README says so.
+- **Later changes** to test selection are post-hoc variants, tuned on dev only and labelled.
+
 ## Phase 7 (Tier 2): the bot and the browser
 
 ### D38. Browser demo: Relate WASM, graph as JSON, triage ported to JS

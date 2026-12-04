@@ -43,7 +43,15 @@ next actions, with Claude Code as the agent over MCP; qwen3:4b stays opt-in (D32
   `site-packages/requests/...` → `src/requests/...`; the crash-site `HTTPAdapter.send` comes
   in at #3. 0.1–0.2 s per triage once the embedding model is loaded.
 
-145 tests green, ruff clean. 0.00 € spent.
+**WP3 done, null result (D40):** fused graph + BM25 test selection did not beat BM25 over
+tests on the 150 (H1 +0.003, p = 1.00); vector search over tests was best. Triage keeps
+graph tests for their explanation, with the measured weights.
+
+**WP2 (MCP + Claude Code), WP5 (browser on Relate WASM), WP4 (GitHub Action bot) done.**
+Next: browser demo upgrade (credibility fixes, redesign, benchmark tab), then README and
+submission material.
+
+162 tests green, ruff clean, CI green. 0.00 € spent.
 
 ## Previous summary (Phase 6, 4 Dec 2026)
 
@@ -493,3 +501,22 @@ Tests: 127 passed. Ruff clean.
 
 ### Open questions
 - The live demo on a fork of psf/requests is under "Needs Zobir".
+
+---
+
+## Phase 7 WP3: test selection, measured once on the 150
+
+### Done
+- Pre-registration (`3ceebd9`), dev6 tuning, one run on the frozen 150
+  (`docs/test_selection_results.md`), D40. Triage now uses the measured weights; the web
+  data was re-exported and JS/Python parity still holds.
+
+### Numbers
+- H1 fused vs bm25_tests (file_recall@3): +0.003, Holm p = 1.00: **not supported**.
+- vector_tests 0.67, bm25_tests 0.64, fused 0.64, graph_top5 0.56, name_match 0.32.
+
+### What you learned
+- **A dev-split win of +0.19 can vanish.** 68 tuning bugs, mostly one repo, then 150 fresh:
+  the pre-registration is what makes the null result clean instead of a buried one.
+- **Call-based TESTS edges miss many real tests.** Even the gold functions' own edges find
+  the right test file for only 40% of bugs.

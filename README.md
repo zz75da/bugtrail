@@ -52,6 +52,9 @@ uv run bugtrail describe                                                # comman
 tests to run, recent commits on the suspects, and files that usually change with them.
 Traceback frames are used as extra seeds; **this traceback bonus is not part of any
 measured result below** (decision D33).
+Tests to run come from graph edges because they come with a reason. On the 150-bug
+benchmark, text search over test functions picked the right test file as well or better
+([test_selection_results.md](docs/test_selection_results.md)).
 
 Opt-in local agent (Phase 6, not the default):
 
