@@ -239,7 +239,9 @@ def frozen_rows(run: Path = FROZEN_RUN, variant: str = FROZEN_VARIANT) -> list[d
                     "fn_rank": min(fn_ranks) if fn_ranks else None,
                     "fn_ranked_of": len(top),
                     "file_rank": min(file_ranks) if file_ranks else None,
+                    # file_acc@5: EVERY file the fix changed is in the top 5
                     "file_hit5": _num(r["file_acc@5"]) == 1.0,
+                    "files_in_top5": len(set(gold_files) & set(files[:5])),
                     "fn_recall10": _num(r["fn_recall@10"]),
                     "created": fresh[r["instance_id"]]["created_at"][:10],
                 }
@@ -310,6 +312,7 @@ def default_samples() -> list[dict[str, Any]]:
             "text": body.strip(),
             "fix": {
                 "functions": gold.get("gold_functions", ["requests.utils.get_auth_from_url"]),
+                "files": gold.get("gold_files", ["src/requests/utils.py"]),
                 "source": f"SWE-bench {DEFAULT_BENCH} gold patch, one of the frozen 150",
                 "frozen_rank": gold.get("fn_rank", 1),
             },
@@ -325,6 +328,7 @@ def default_samples() -> list[dict[str, Any]]:
             "text": body.strip(),
             "fix": {
                 "functions": ["requests.sessions.SessionRedirectMixin.resolve_redirects"],
+                "files": ["src/requests/sessions.py"],
                 "source": "SWE-bench psf__requests-1963 gold patch (tuning split: seen during "
                 "development, not one of the 150)",
             },
@@ -341,6 +345,7 @@ def default_samples() -> list[dict[str, Any]]:
                 "url": gh.url,
                 "fix": {
                     "functions": ["requests.adapters.HTTPAdapter.request_url"],
+                    "files": ["src/requests/adapters.py"],
                     "source": "commit 60389df6 (closes #6643); not in SWE-bench",
                 },
             }

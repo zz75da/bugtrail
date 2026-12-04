@@ -459,3 +459,38 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
 - **No LLM, 0 €:** the hosted runner does the CPU embedding (~70 MB model, cached); no
   Ollama in CI. Exit code 1 (no suspect) still comments; ≥ 2 fails the job.
 - **Mermaid labels are quoted and drop `#`**, which Mermaid reads as an entity code.
+
+### D42. Browser demo v2: credibility first, then a developer-tool look
+- **Real fix on screen.** Benchmark issues and samples show where the actual fix was and
+  BugTrail's rank for it, both on the browser graph and in the frozen run.
+  - The default sample is psf__requests-1768, from the frozen 150. The issue doesn't name the
+    code, and the fix ranks #1 in both places.
+  - The old demo issue is labelled as a tuning-split issue.
+  - #6643 is kept as an honest miss. Its fix (`HTTPAdapter.request_url`, commit 60389df6)
+    is not in the top 10; its file ranks #3.
+- **Benchmark tab from the frozen run only.** `benchmark.json` is built from
+  `runs/20261203-192417-fresh` (Phase 6 config, hybrid_mentions), and nothing is re-run.
+  - The 37 psf/requests bugs also carry their text and query vector, so they can be
+    triaged live. The parity test checks that their top 5 equals Python's.
+  - The headline metric is labelled precisely: "fixed files in top 5: 75%" means *every*
+    file the fix changed is in the top 5 (file_acc@5, 95% CI 67–81%). A partial hit counts
+    as a miss.
+- **Bot comment preview.** `renderMarkdown` and `mermaid` are JS ports of the Python
+  generator, and the parity test compares the full comment text, so the preview is the
+  exact output. A small DOM-only Markdown renderer displays it; nothing goes through
+  innerHTML.
+- **Self-contained.** Relate WASM, cytoscape and the two fonts are vendored by
+  `scripts/vendor.mjs`, with their licenses. No runtime CDN; works from GitHub Pages and a
+  local static server.
+- **Look.**
+  - Dark by default, plus a light theme saved in localStorage.
+  - Zinc greys with one accent (blue) for actions and links.
+  - Fixed semantic colours: issue violet, traceback amber, function teal, test green,
+    commit slate.
+  - Chips always carry a text label, so colour is never the only cue.
+  - Inter and JetBrains Mono; 1px borders, 12px radius, shadows only on hover, 150 ms
+    transitions; `prefers-reduced-motion` turns the path animation and the skeleton
+    shimmer off.
+- **Graph readability.** The next_hop drawer sits beside the graph instead of over it, and
+  the graph refits. Crowded rows get diagonal labels. Hovering a node shows its full name.
+  Hop results are added to the graph only on request, so the evidence path stays readable.

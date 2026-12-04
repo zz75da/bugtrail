@@ -12,7 +12,20 @@ relationships that explains why. Built for the Relate by Neo4j Hackathon.
   Python codebase with a bug report.
 - **Problem:** where to start reading. BugTrail returns the likely files and functions,
   each with the evidence path that led there.
-- TODO: GIF.
+
+![BugTrail in the browser: a benchmark issue, its suspects and the real fix at #1, the evidence path, a neighbour walk, the Benchmark tab](docs/img/bugtrail_demo.gif)
+
+**Try it in your browser** (no install, no server: Relate's WebAssembly engine in a web
+worker): `uv run python -m http.server 8080 --directory web`, then open
+http://localhost:8080. See [web/README.md](web/README.md).
+
+| Workspace (light) | Workspace (dark) |
+|---|---|
+| ![workspace, light theme](docs/img/web_workspace_light.png) | ![workspace, dark theme](docs/img/web_workspace_dark.png) |
+| **Evidence graph + next_hop drawer** | **Under the hood: every Cypher statement** |
+| ![graph with the neighbours drawer](docs/img/web_graph_light.png) | ![Cypher log](docs/img/web_under_the_hood_dark.png) |
+| **Benchmark: all 150 frozen results, misses included** | **The GitHub Action's comment, previewed** |
+| ![benchmark tab](docs/img/web_benchmark_light.png) | ![bot comment preview](docs/img/web_bot_comment_light.png) |
 
 ## 2. How it uses Relate
 

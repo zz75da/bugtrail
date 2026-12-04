@@ -48,10 +48,22 @@ tests on the 150 (H1 +0.003, p = 1.00); vector search over tests was best. Triag
 graph tests for their explanation, with the measured weights.
 
 **WP2 (MCP + Claude Code), WP5 (browser on Relate WASM), WP4 (GitHub Action bot) done.**
-Next: browser demo upgrade (credibility fixes, redesign, benchmark tab), then README and
-submission material.
 
-162 tests green, ruff clean, CI green. 0.00 € spent.
+**Browser demo v2 done (D41, D42).** What's new:
+- the real fix and its rank on screen;
+- a Benchmark tab with all 150 frozen results, misses included;
+- a bot comment preview, checked for parity with Python;
+- a GitHub URL input;
+- the animated evidence path;
+- dark and light themes, with everything vendored (no CDN);
+- a GIF and screenshots in `docs/img/`.
+
+The tests to run come from the post-hoc D41 variant, dev6-tuned only.
+
+Next: the README rewrite and the submission material (Section 4).
+
+163 tests green, ruff clean. Web parity: 3 samples + 37 benchmark bugs + the bot comment.
+0.00 € spent.
 
 ## Previous summary (Phase 6, 4 Dec 2026)
 
@@ -520,3 +532,46 @@ Tests: 127 passed. Ruff clean.
   the pre-registration is what makes the null result clean instead of a buried one.
 - **Call-based TESTS edges miss many real tests.** Even the gold functions' own edges find
   the right test file for only 40% of bugs.
+
+---
+
+## Browser demo v2 (D41, D42)
+
+### Done
+- **Credibility:**
+  - "Where the real fix was" on every benchmark issue and sample.
+  - A default demo issue from the frozen 150 whose fix ranks #1; #6643 kept as an honest
+    miss.
+  - The headline metric labelled precisely ("fixed files in top 5").
+- **Tests to run:** hub filter, specificity and name overlap. Post-hoc, dev6-tuned, 5 tests
+  with a reason each (D41, `tune-specific`). WP3 systems unchanged.
+- **Redesign:**
+  - Sticky top bar with the logo, a benchmark badge, the commit pill, a theme toggle and a
+    GitHub link.
+  - Two-pane workspace; suspect cards with path chips and copy buttons; graph with a
+    legend, tooltips and a next_hop drawer.
+  - Seven tabs: Next actions, Tests to run, Recent commits, Changes with these, Bot
+    comment, Benchmark, Under the hood (highlighted Cypher with row and time pills, plus a
+    console).
+  - Skeleton loading, empty and error states, keyboard shortcuts.
+- **Features:**
+  - Benchmark tab (150 rows, filters, search; requests rows open in the triage view).
+  - Live GitHub issue fetch (rate limits handled, memory only).
+  - Bot comment preview (JS port, parity-checked).
+  - Animated evidence path (300 ms per hop, skippable, reduced-motion aware).
+  - "Copy prompt for Claude Code".
+- **Self-contained:** Relate WASM, cytoscape and the fonts are vendored.
+- **Deliverables in `docs/img/`:** workspace (light and dark), graph with the drawer, Under
+  the hood, Benchmark and bot comment screenshots at 1440×900 (2×), the 1024-wide layout,
+  and `bugtrail_demo.gif`.
+- `test_selection detail`: CIs and paired tables from the saved WP3 rows.
+
+### Numbers
+- In the browser (headless Edge): triage 0.2–0.4 s; graph load ~3 s.
+- Parity: 37/37 benchmark requests bugs give the same top 5; the bot markdown is identical.
+- dev6 (post-hoc D41): test_hit@5 0.40 vs 0.27 on 15 bugs (weak evidence).
+
+### Open questions
+- The traceback-depth weighting (optional item) was skipped: it would be another unmeasured
+  knob (D41).
+- Pasted text runs full-text only in the browser (no embedding model).

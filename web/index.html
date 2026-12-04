@@ -1,82 +1,181 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BugTrail: triage a bug report in your browser</title>
-<link rel="icon" href="data:,">
+<title>BugTrail: triage a bug report before anyone reproduces it</title>
+<meta name="description" content="Report-time bug triage on a Relate graph of code, tests and git history, running entirely in your browser on Relate's WebAssembly engine.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 24 L14 15 L24 9' stroke='%2371717a' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='7' cy='24' r='4' fill='%23a78bfa'/%3E%3Ccircle cx='14' cy='15' r='3.5' fill='%232dd4bf'/%3E%3Ccircle cx='24' cy='9' r='4.5' fill='%233b82f6'/%3E%3C/svg%3E">
+<script>
+  // theme before first paint (no flash); storage may be blocked: fall back to dark
+  try { const t = localStorage.getItem("bugtrail-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+</script>
 <link rel="stylesheet" href="style.css">
-<script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<script src="vendor/cytoscape.min.js" defer></script>
 </head>
 <body>
-<header>
-  <div>
-    <h1>BugTrail</h1>
-    <p class="tag">Triage a bug report before anyone reproduces it. Runs entirely in your browser
-      on <a href="https://www.npmjs.com/package/@relate/relate-wasm">Relate's WebAssembly engine</a>.</p>
-  </div>
-  <div id="status" class="status">Starting Relate...</div>
+<a class="skip" href="#issue">Skip to the bug report</a>
+
+<header class="topbar">
+  <a class="brand" href="./" aria-label="BugTrail home">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M6 25 L14 16 L25 8" class="logo-trail"/>
+      <circle cx="6" cy="25" r="3.6" class="logo-a"/>
+      <circle cx="14" cy="16" r="3.2" class="logo-b"/>
+      <circle cx="25" cy="8" r="4.4" class="logo-c"/>
+    </svg>
+    <span class="brand-name">BugTrail</span>
+  </a>
+  <span class="tagline">Triage a bug report before anyone reproduces it</span>
+  <span class="spacer"></span>
+  <a class="badge" id="bench-badge" href="https://github.com/zz75da/bugtrail/blob/main/docs/results.md"
+     title="Frozen benchmark: 150 SWE-bench issues from psf/requests, pytest and flask, run once. 75% = every file the fix changed is among BugTrail's top 5 files [95% CI 67-81%].">
+    <span class="badge-k">150 SWE-bench issues</span><span class="badge-v">fixed files in top 5: 75%</span>
+  </a>
+  <span class="pill" id="commit-pill" title="The browser graph: psf/requests at a pinned commit">psf/requests</span>
+  <button class="icon-btn" id="theme" type="button" aria-label="Switch to light theme" title="Switch theme">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="i-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="i-moon"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+  </button>
+  <a class="icon-btn" href="https://github.com/zz75da/bugtrail" aria-label="BugTrail on GitHub" title="Source on GitHub">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="i-gh"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.7 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/></svg>
+  </a>
 </header>
 
-<main>
-  <section class="input card">
-    <h2>1. A bug report</h2>
-    <div class="samples" id="samples"></div>
-    <textarea id="issue" rows="10" placeholder="Paste an issue for psf/requests (text, and a traceback if you have one)"></textarea>
-    <div class="row">
-      <button id="go" disabled>Triage</button>
-      <span id="mode" class="muted"></span>
-    </div>
-    <p class="muted small">The graph is psf/requests at a pinned commit. Samples come with a precomputed
-      query embedding, so they run the full hybrid search (BM25 + vector, fused in Cypher). Pasted text uses
-      full-text search: no embedding model ships to the browser.</p>
-  </section>
+<div class="statusbar" id="statusbar" role="status" aria-live="polite">
+  <span class="dot" id="status-dot"></span><span id="status">Starting…</span>
+</div>
 
-  <section class="results card" id="results" hidden>
-    <h2>2. Next actions</h2>
-    <ol id="actions"></ol>
-    <div class="grid">
-      <div>
-        <h3>Suspects</h3>
-        <ol id="suspects" class="suspects"></ol>
+<main class="workspace">
+  <section class="pane-left">
+    <div class="card" id="input-card">
+      <div class="card-head">
+        <h2 class="label">Bug report</h2>
+        <span class="muted small" id="mode"></span>
       </div>
-      <div>
-        <h3>Tests to run</h3>
-        <ul id="tests" class="tests"></ul>
-        <div class="cmd"><code id="pytest"></code><button id="copy" class="small-btn">Copy</button></div>
-        <h3>Recent commits on the suspects</h3>
-        <ul id="commits" class="plain"></ul>
-        <h3>Usually changes with these</h3>
-        <ul id="cochange" class="plain"></ul>
+      <div class="chips" id="samples" role="group" aria-label="Sample issues"></div>
+      <form class="gh-row" id="gh-form">
+        <label class="sr-only" for="gh-url">GitHub issue URL</label>
+        <input id="gh-url" type="url" placeholder="https://github.com/psf/requests/issues/6643" autocomplete="off" spellcheck="false">
+        <button type="submit" class="btn" id="gh-fetch">Fetch</button>
+      </form>
+      <p class="hint" id="gh-msg">Or fetch a public GitHub issue: title and body stay in this tab's memory.</p>
+      <label class="sr-only" for="issue">Issue text</label>
+      <textarea id="issue" rows="9" spellcheck="false" placeholder="Paste a psf/requests issue: text, and a traceback if you have one"></textarea>
+      <div class="run-row">
+        <button class="btn primary" id="go" disabled>Triage <kbd id="kbd">Ctrl ↵</kbd></button>
+        <span class="muted small" id="search-mode"></span>
       </div>
     </div>
-  </section>
 
-  <section class="graph card" id="graphcard" hidden>
-    <h2>3. Evidence graph <span class="muted small">click a node to walk to its neighbours (next_hop)</span></h2>
-    <div class="graphwrap">
-      <div id="cy"></div>
-      <aside id="hop"><p class="muted">Click a function, file or commit.</p></aside>
+    <div class="card" id="suspects-card">
+      <div class="card-head">
+        <h2 class="label">Suspects</h2>
+        <span class="muted small" id="suspects-meta"></span>
+      </div>
+      <div id="fix-summary" class="fix-summary" hidden></div>
+      <ol id="suspects" class="suspects" role="listbox" aria-label="Ranked suspects (arrow keys to move)" tabindex="0">
+        <li class="skel"></li><li class="skel"></li><li class="skel"></li>
+      </ol>
     </div>
   </section>
 
-  <section class="cypher card">
-    <h2>4. The Cypher that ran <span class="muted small" id="qsum"></span></h2>
-    <div id="log"></div>
-    <details>
-      <summary>Run your own read-only Cypher</summary>
-      <textarea id="userq" rows="4">MATCH (f:Function) WHERE f.is_test = false
-RETURN f.qname AS function, f.change_count AS changes
-ORDER BY changes DESC LIMIT 10</textarea>
-      <button id="runq">Run</button>
-      <pre id="userout"></pre>
-    </details>
+  <section class="pane-right card" id="graph-card" aria-label="Evidence graph">
+    <div class="card-head">
+      <h2 class="label">Evidence graph</h2>
+      <div class="legend" aria-label="Legend">
+        <span class="lg lg-issue">issue</span><span class="lg lg-traceback">traceback</span><span class="lg lg-function">function</span><span class="lg lg-test">test</span><span class="lg lg-file">file</span><span class="lg lg-commit">commit</span>
+      </div>
+      <button class="btn ghost small" id="replay" type="button" disabled>Replay path</button>
+    </div>
+    <div class="graph-wrap">
+      <div id="cy" aria-label="Graph: issue and traceback on top, suspects below, then their tests and neighbours"><div class="skel skel-graph"></div></div>
+      <div id="tip" class="tip" role="tooltip" hidden></div>
+      <aside class="drawer" id="drawer" aria-label="Neighbours" hidden>
+        <div class="drawer-head">
+          <div><div class="label">next_hop</div><div class="mono strong" id="drawer-title"></div></div>
+          <button class="icon-btn" id="drawer-close" type="button" aria-label="Close neighbours (Esc)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <div id="drawer-body"></div>
+      </aside>
+    </div>
+    <p class="hint">Click a node to walk to its neighbours. Select a suspect to replay its evidence path.</p>
   </section>
 </main>
 
-<footer class="muted small">
-  BugTrail · Relate by Neo4j hackathon · <a href="https://github.com/zz75da/bugtrail">source</a> ·
-  no LLM, no server, 0 EUR. Commit authors appear only as hashes.
+<section class="card tabs-card">
+  <div class="tabs" role="tablist" aria-label="Details">
+    <button role="tab" id="tab-actions" aria-controls="p-actions" aria-selected="true">Next actions</button>
+    <button role="tab" id="tab-tests" aria-controls="p-tests" aria-selected="false">Tests to run</button>
+    <button role="tab" id="tab-commits" aria-controls="p-commits" aria-selected="false">Recent commits</button>
+    <button role="tab" id="tab-cochange" aria-controls="p-cochange" aria-selected="false">Changes with these</button>
+    <button role="tab" id="tab-bot" aria-controls="p-bot" aria-selected="false">Bot comment</button>
+    <button role="tab" id="tab-bench" aria-controls="p-bench" aria-selected="false">Benchmark</button>
+    <button role="tab" id="tab-hood" aria-controls="p-hood" aria-selected="false">Under the hood <span class="tab-meta" id="hood-meta"></span></button>
+  </div>
+
+  <div role="tabpanel" id="p-actions" aria-labelledby="tab-actions"><ol id="actions" class="actions"><li class="muted">Run a triage to see what to do first.</li></ol></div>
+
+  <div role="tabpanel" id="p-tests" aria-labelledby="tab-tests" hidden>
+    <div class="panel-head">
+      <p class="muted small">Tests linked to the suspects through the graph, hub functions left out, most specific first.
+        On the benchmark, text search over tests did as well or better: these are shown for their reason, not their accuracy.</p>
+      <button class="btn small" id="copy-tests" type="button">Copy all</button>
+    </div>
+    <ol id="tests" class="tests"></ol>
+  </div>
+
+  <div role="tabpanel" id="p-commits" aria-labelledby="tab-commits" hidden><table class="table" id="commits"></table></div>
+  <div role="tabpanel" id="p-cochange" aria-labelledby="tab-cochange" hidden><ul id="cochange" class="plain-list"></ul></div>
+
+  <div role="tabpanel" id="p-bot" aria-labelledby="tab-bot" hidden>
+    <div class="panel-head">
+      <p class="muted small">What the <a href="https://github.com/zz75da/bugtrail/blob/main/docs/github_action.md">BugTrail GitHub Action</a>
+        would post on this issue: the same generator as the Python package, checked by the parity test.</p>
+      <button class="btn small" id="copy-md" type="button">Copy markdown</button>
+    </div>
+    <div class="gh-comment">
+      <div class="gh-comment-head"><span class="gh-avatar" aria-hidden="true"></span><b>github-actions</b> <span class="muted">bot commented</span></div>
+      <div class="gh-comment-body" id="bot"></div>
+    </div>
+  </div>
+
+  <div role="tabpanel" id="p-bench" aria-labelledby="tab-bench" hidden>
+    <p class="note" id="bench-note"></p>
+    <div class="filters">
+      <label class="sr-only" for="b-search">Search the benchmark</label>
+      <input id="b-search" type="search" placeholder="Search id, title or function">
+      <label class="sr-only" for="b-repo">Repository</label>
+      <select id="b-repo"><option value="">All repos</option></select>
+      <label class="sr-only" for="b-result">Result</label>
+      <select id="b-result"><option value="">Hits and misses</option><option value="hit">Fixed files in top 5</option><option value="miss">Misses</option></select>
+      <label class="sr-only" for="b-mention">Mentions</label>
+      <select id="b-mention"><option value="">With and without code names</option><option value="yes">Issue names the code</option><option value="no">Issue doesn't name the code</option></select>
+      <span class="muted small" id="b-count"></span>
+    </div>
+    <div class="table-scroll"><table class="table bench" id="bench"></table></div>
+  </div>
+
+  <div role="tabpanel" id="p-hood" aria-labelledby="tab-hood" hidden>
+    <p class="muted small">Every statement Relate ran for the last action, in order, with its parameters, rows and time.</p>
+    <div id="log"></div>
+    <details class="console">
+      <summary>Read-only Cypher console</summary>
+      <label class="sr-only" for="userq">Cypher query</label>
+      <textarea id="userq" rows="4" spellcheck="false">MATCH (f:Function) WHERE f.is_test = false
+RETURN f.qname AS function, f.change_count AS changes
+ORDER BY changes DESC LIMIT 10</textarea>
+      <button class="btn" id="runq" type="button">Run</button>
+      <pre id="userout"></pre>
+    </details>
+  </div>
+</section>
+
+<footer class="footer">
+  BugTrail · built for the Relate hackathon · <a href="https://github.com/zz75da/bugtrail">source</a> ·
+  no LLM, no server, 0 €. Commit authors appear only as hashes.
 </footer>
 <script type="module" src="app.js"></script>
 </body>
