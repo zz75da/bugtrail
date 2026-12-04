@@ -99,6 +99,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="compact the result to about N tokens (drops the graph, then trims lists)",
     )
     t.add_argument("--refresh", action="store_true", help="re-fetch a cached GitHub issue")
+    t.add_argument(
+        "--before",
+        metavar="DATE",
+        help="similar past fixes only from commits older than DATE (YYYY-MM-DD); "
+        "default: the GitHub issue's creation date, else no cut",
+    )
     t.add_argument("--hash-embedder", action="store_true", help=argparse.SUPPRESS)
 
     d = sub.add_parser("describe", help="commands, options, exit codes and the triage JSON schema")
@@ -153,6 +159,7 @@ def gather_issue(args: argparse.Namespace) -> Issue:
                 raise TriageInputError("give at most one GitHub issue URL")
             gh = fetch_github_issue(item, refresh=args.refresh)
             issue.url, issue.title, issue.source = gh.url, gh.title, "github"
+            issue.created_at = gh.created_at
             texts.append(gh.text)
         elif item == "-":
             texts.append(_read("-"))
@@ -167,6 +174,8 @@ def gather_issue(args: argparse.Namespace) -> Issue:
         issue.source = "file" if issue.source == "text" else issue.source
     if args.traceback:
         issue.traceback = _read(args.traceback)
+    if getattr(args, "before", None):
+        issue.created_at = args.before
     issue.text = "\n\n".join(t for t in texts if t.strip())
     if not issue.full_text.strip():
         raise TriageInputError("empty issue: give text, a GitHub issue URL or a traceback")

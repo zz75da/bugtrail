@@ -511,7 +511,7 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
   - The dev choice was fragile (§7.5), and the frozen run agrees.
 - **Cut at the issue date.** "Past" means older than the issue whenever its date is known
   (GitHub `created_at`, benchmark `created_at`).
-  - Without the cut, an old issue triaged on today's graph sees its own fix: #2193's top
+  - Without the cut, an old issue triaged on today's graph sees its own fix: psf__requests-2193's top
     "past fix" was the fix commit.
   - The eval stores need no cut: they stop at the bug's base commit.
 - **Bot comment.** It writes `#​N` (with a zero-width space), so posting never

@@ -32,5 +32,5 @@ times are targets.
 - Duration ≤ 2:00 (YouTube shows it).
 - No personal data on screen (terminal prompt, browser profile, notifications off).
 - The numbers said out loud match the README (90% [85, 95], 75% [67, 81]).
-- If the past-fix result is null, keep the #2153 shot but say "a case where", never
+- If the past-fix result is null, keep the psf__requests-2153 shot but say "a case where", never
   "past fixes improve ranking".

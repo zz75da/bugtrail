@@ -73,7 +73,7 @@ configs were frozen before each run, with paired tests, CIs and Holm correction.
   So the graph's job in BugTrail is explanation and navigation.
 - **Past-fix memory:** pre-registered, one run: as ranking seeds it is a hint, not a result (file MRR +0.006
 [−0.008, +0.022], not significant), so it ships as an evidence panel. For 58 of 150 bugs,
-a similar past commit modified a function the fix changed (an upper bound). For #2153,
+a similar past commit modified a function the fix changed (an upper bound). For psf__requests-2153,
 search misses the fix, but the panel shows the six-days-older commit that changed the
 same function.
 

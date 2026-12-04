@@ -178,7 +178,7 @@ lost none), so past fixes ship as an **evidence panel only** and never change th
 past commits modified a function the real fix changed. That is an upper bound, not a
 result.
 
-The worked example is #2153 ("Uncaught socket.timeout during post"):
+The worked example is SWE-bench psf__requests-2153 ("Uncaught socket.timeout during post"):
 
 - search misses the fix;
 - the panel shows "Handle socket errors in iter_content", six days older, which modified
