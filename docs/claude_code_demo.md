@@ -40,6 +40,13 @@ change with these. Each suspect comes with its evidence path.
 The traceback bonus behind `HTTPAdapter.send` is a product feature, not a measured result
 (decision D33).
 
+Seen in a real run: Claude walked down from the wrappers to `HTTPAdapter.request_url`, and
+`tests_for` found `test_request_url_handles_leading_path_separators`, whose docstring cites
+#6643. That test exists because the demo store is a snapshot taken **after** #6643 was
+fixed. On the day an issue is reported, its regression test doesn't exist yet. So triage
+deliberately doesn't match issue numbers in docstrings: that would only work in hindsight.
+The 150-bug benchmark avoids this by indexing each repository at the bug's base commit.
+
 ### 2. Walk the graph instead of guessing
 
 > Use next_hop to explore from HTTPAdapter.send. Is there a test that covers it, and what
@@ -61,14 +68,19 @@ requests.adapters.HTTPAdapter.send`: the two functions changed in the same commi
 
 ### 4. Ask Relate directly (its own MCP server)
 
-> With the relate server, count the functions per file and show the 5 most-changed functions.
+> With the relate server, show the 5 most-changed non-test functions.
 
 Expected: `relate.get_schema`, then `relate.read_cypher`, for example:
 
 ```cypher
-MATCH (f:Function) WHERE f.is_test = false
-RETURN f.qname, f.change_count ORDER BY f.change_count DESC LIMIT 5
+MATCH (c:Commit)-[:MODIFIED]->(f:Function) WHERE f.is_test = false
+RETURN f.qname, f.file, count(DISTINCT c) AS commits
+ORDER BY commits DESC LIMIT 5
 ```
+
+On the demo store: `HTTPAdapter.send` 35, `SessionRedirectMixin.resolve_redirects` 31,
+`PreparedRequest.prepare_url` 27, `PreparedRequest.prepare_body` 25, `Session.request` 25.
+Functions that no commit in the indexed history touched have no `change_count`.
 
 Writes are refused (`--read-only`), and `--safe` refuses risky statement shapes.
 
