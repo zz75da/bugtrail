@@ -1,0 +1,21 @@
+# BugTrail triage for a Python project. Copy to .github/workflows/bugtrail-triage.yml.
+# Same as the workflow in docs/github_action.md. Needs no secret: the workflow's own
+# GITHUB_TOKEN posts the comment.
+name: BugTrail triage
+
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git history feeds the CO_CHANGED and MODIFIED edges
+      - uses: zz75da/bugtrail/action@main

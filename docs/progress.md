@@ -5,7 +5,7 @@
 Do these in order. Every other item is done and pushed. "All ready by Dec 8 evening" holds
 once steps 1–3 are done.
 
-**Tue Dec 8**
+**Mon Dec 7 or Tue Dec 8**
 
 1. **Make the repo public and add the topics** (2 min):
    ```powershell
@@ -20,16 +20,8 @@ once steps 1–3 are done.
    after step 1): Settings → Pages → Source "GitHub Actions", then Actions → "Pages" → Run
    workflow. Check that <https://zz75da.github.io/bugtrail/> loads and that the **Auth from
    URL** sample shows suspect #1.
-3. **Switch the bot fork to the public action.** Set the fork up today with the token
-   (see "Bot demo on a fork" below). After step 1, change its workflow to
-   `uses: zz75da/bugtrail/action@main` and reopen one issue to check. Then remove the
-   token, in two places:
-   ```powershell
-   gh secret delete BUGTRAIL_REPO_TOKEN --repo zz75da/requests
-   ```
-   and **revoke the token itself**: <https://github.com/settings/personal-access-tokens> →
-   `bugtrail-fork-read` → Revoke. Deleting the secret alone leaves the token valid until it
-   expires.
+3. **Bot demo on the fork** (about 15 min, after step 1): see "Bot demo on a fork" below.
+   It uses the public action directly; no token or secret.
 
 **Wed Dec 9**
 
@@ -85,21 +77,21 @@ experiment.
 | Licenses | Apache-2.0 (LICENSE, pyproject). NOTICE covers vendored code, data, issue texts and the wheel's store copy. No GPL dependencies (certifi MPL-2.0 unmodified; pillow's FreeType is FTL/GPL dual) |
 | GIF size | 2.5 MB (< 3 MB); MP4 0.9 MB |
 
-### Bot demo on a fork: do it today (Dec 4), before the repo is public
+### Bot demo on a fork (Dec 7 or 8, right after the repo is public)
 
-A fork of psf/requests is public, and it can't load an action from a private repository.
-So until Dec 8 the fork checks BugTrail out with a read-only token
-(`action/examples/fork-while-private.yml`). About 15 minutes. Run the commands in
-PowerShell, one at a time, from the bugtrail clone.
+The fork `zz75da/requests` uses the public action, `uses: zz75da/bugtrail/action@main`
+(`action/examples/bugtrail-triage.yml`, the same workflow as in `docs/github_action.md`).
+No token or secret is needed. It only works once step 1 is done: a public fork can't load
+an action from a private repository. About 15 minutes. Run the commands in PowerShell, one
+at a time, from the bugtrail clone.
 
-1. **Fork:** on <https://github.com/psf/requests>, click **Fork** (the defaults are fine).
-   Or:
-   ```powershell
-   gh repo fork psf/requests --clone=false
-   ```
-2. **Enable Issues on the fork** (forks have them off): `zz75da/requests` → Settings →
-   General → Features → tick **Issues**.
-3. **Enable Actions on the fork:** go to the **Actions** tab and click "I understand my
+**If you already created the `bugtrail-fork-read` token** for the old private-repo
+workaround, revoke it: <https://github.com/settings/personal-access-tokens> →
+`bugtrail-fork-read` → Revoke. If you also stored it on the fork, delete the secret:
+`gh secret delete BUGTRAIL_REPO_TOKEN --repo zz75da/requests`.
+
+1. **Fork:** already created (`zz75da/requests`), with Issues enabled.
+2. **Enable Actions on the fork:** go to the **Actions** tab and click "I understand my
    workflows, go ahead and enable them".
    - Settings → Actions → General → Actions permissions: "Allow all actions and reusable
      workflows".
@@ -107,18 +99,7 @@ PowerShell, one at a time, from the bugtrail clone.
      read-only.
    - Optional: in the Actions tab, disable psf's own workflows (`...` → Disable workflow)
      so they don't run when you push.
-4. **Make the read-only token:**
-   - Open <https://github.com/settings/personal-access-tokens/new>.
-   - Name `bugtrail-fork-read`, expiration 7 days, resource owner `zz75da`.
-   - Repository access: Only select repositories → `zz75da/bugtrail`.
-   - Permissions → Repository → **Contents: Read-only** (Metadata read-only is added
-     automatically).
-   - Generate it and copy the token.
-5. **Store it as a secret on the fork** (it prompts for the value; paste it):
-   ```powershell
-   gh secret set BUGTRAIL_REPO_TOKEN --repo zz75da/requests
-   ```
-6. **Add the workflow to the fork's `main` branch:**
+3. **Add the workflow to the fork's `main` branch:**
    ```powershell
    gh repo clone zz75da/requests $env:TEMP\requests-fork
    ```
@@ -126,7 +107,7 @@ PowerShell, one at a time, from the bugtrail clone.
    New-Item -ItemType Directory -Force $env:TEMP\requests-fork\.github\workflows
    ```
    ```powershell
-   Copy-Item action\examples\fork-while-private.yml $env:TEMP\requests-fork\.github\workflows\bugtrail-triage.yml
+   Copy-Item action\examples\bugtrail-triage.yml $env:TEMP\requests-fork\.github\workflows\bugtrail-triage.yml
    ```
    ```powershell
    git -C $env:TEMP\requests-fork add .github/workflows/bugtrail-triage.yml
@@ -137,7 +118,7 @@ PowerShell, one at a time, from the bugtrail clone.
    ```powershell
    git -C $env:TEMP\requests-fork push origin main
    ```
-7. **Open the two test issues.** Both texts were checked: no @mentions, `#N` references or
+4. **Open the two test issues.** Both texts were checked: no @mentions, `#N` references or
    GitHub links, so nobody upstream is notified and nothing links back to psf/requests.
    ```powershell
    gh issue view 6643 --repo psf/requests --json body --jq .body | Out-File -Encoding utf8 $env:TEMP\i6643.md
@@ -149,24 +130,15 @@ PowerShell, one at a time, from the bugtrail clone.
    gh issue create --repo zz75da/requests --title "Session.resolve_redirects copies the original request for all subsequent requests, can cause incorrect method selection" --body-file data\demo_issue.md
    ```
    (The second body repeats its title on the first line; that's harmless.)
-8. **Check the bot:**
+5. **Check the bot:**
    - Actions tab → "BugTrail triage" runs once per issue. The first run takes about 3–4
      minutes (install, indexing requests with its history, model download); the second
      reuses the cache.
    - Each issue gets a comment with next actions, suspects, the pytest command, co-changes
      and similar past fixes.
    - To re-run: close and reopen the issue.
-9. **Screenshot** each comment into `docs/img/bot_comment_1.png` and
+6. **Screenshot** each comment into `docs/img/bot_comment_1.png` and
    `docs/img/bot_comment_2.png`, and keep the tab for the video.
-
-**On Dec 8, after making BugTrail public:**
-
-- replace the fork's workflow with the short one in `docs/github_action.md`
-  (`uses: zz75da/bugtrail/action@main`);
-- delete the `BUGTRAIL_REPO_TOKEN` secret, **and** revoke the token itself in GitHub
-  settings (Settings → Developer settings → Fine-grained tokens → `bugtrail-fork-read` →
-  Revoke);
-- reopen one issue to check that the public path works too.
 
 If a run fails, send me the run URL (or the output of
 `gh run view <id> --repo zz75da/requests --log-failed`).

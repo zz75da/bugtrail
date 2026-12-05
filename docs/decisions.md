@@ -554,3 +554,8 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
   - in WSL it works at file level only after `--since` skips commit 5e6ecdad (timezone
     `+51800`);
   - no metric was computed from it.
+- **Bot demo on the fork: public path only** (2026-12-05). The fork is tested right after
+  BugTrail goes public, with the short workflow (`action/examples/bugtrail-triage.yml`),
+  so no token is ever handed to a workflow. The private-repo workaround
+  (`fork-while-private.yml`) stays in `docs/github_action.md` for anyone in that
+  situation.
