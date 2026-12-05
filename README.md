@@ -62,7 +62,8 @@ uvx --from https://github.com/zz75da/bugtrail/archive/refs/heads/main.tar.gz bug
 ```
 
 It builds BugTrail from GitHub's source archive and uses the demo store shipped inside the
-package.
+package. On Windows, if uv stops with "failed to rename file ... Access is denied (os error
+5)", antivirus is scanning a freshly unpacked package: run the command again.
 
 <details><summary>Example output (shortened)</summary>
 

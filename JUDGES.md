@@ -44,6 +44,10 @@ uvx --from https://github.com/zz75da/bugtrail/archive/refs/heads/main.tar.gz bug
 - **No Git needed:** uv downloads GitHub's source archive (about 17 MB) and builds it. If
   Git is installed, `uvx --from git+https://github.com/zz75da/bugtrail ...` does the same.
   Without Git, that form stops with "Git executable not found".
+- **Windows, "failed to rename file ... Access is denied (os error 5)":** antivirus is
+  scanning a package uv has just unpacked into its cache. Run the same command again; uv
+  keeps what it already downloaded. If it repeats, close other terminals that run uv, run
+  `uv cache clean`, then retry.
 - **First run:** about 2 minutes, because uv builds BugTrail and downloads the embedding model
   (about 70 MB). Later runs take a few seconds.
 - **Which graph:** BugTrail ships a demo graph of psf/requests inside the package and uses it
