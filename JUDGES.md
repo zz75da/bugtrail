@@ -28,15 +28,22 @@ curl -sSfL https://relatedb.ai/install.sh | bash
 
 Open a new terminal afterwards, so both are on PATH. Relate is only needed for steps 2 and 4.
 
+Step 1 needs no Git. Steps 2 and 4 clone the repo, so they need [Git](https://git-scm.com/).
+It is often missing on Windows; install it with `winget install --id Git.Git -e`, then open
+a new terminal.
+
 ## 1. Triage a real issue with uvx
 
 The issue is psf/requests #2045, "Uncaught socket.timeout during post". It is
 SWE-bench `psf__requests-2153`, one of the 150 benchmark bugs.
 
 ```powershell
-uvx --from git+https://github.com/zz75da/bugtrail bugtrail triage https://github.com/psf/requests/issues/2045 --before 2014-07-30
+uvx --from https://github.com/zz75da/bugtrail/archive/refs/heads/main.tar.gz bugtrail triage https://github.com/psf/requests/issues/2045 --before 2014-07-30
 ```
 
+- **No Git needed:** uv downloads GitHub's source archive (about 17 MB) and builds it. If
+  Git is installed, `uvx --from git+https://github.com/zz75da/bugtrail ...` does the same.
+  Without Git, that form stops with "Git executable not found".
 - **First run:** about 2 minutes, because uv builds BugTrail and downloads the embedding model
   (about 70 MB). Later runs take a few seconds.
 - **Which graph:** BugTrail ships a demo graph of psf/requests inside the package and uses it

@@ -51,8 +51,18 @@ cd bugtrail
 uv run bugtrail triage https://github.com/psf/requests/issues/6643
 ```
 
-Needs [uv](https://docs.astral.sh/uv/). The first run downloads the local embedding model
-(about 70 MB). The demo store `data/bugtrail.rl` (psf/requests) is committed.
+Needs [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/) (on Windows:
+`winget install --id Git.Git -e`). The first run downloads the local embedding model (about
+70 MB). The demo store `data/bugtrail.rl` (psf/requests) is committed.
+
+**No Git? 1 command:**
+
+```powershell
+uvx --from https://github.com/zz75da/bugtrail/archive/refs/heads/main.tar.gz bugtrail triage https://github.com/psf/requests/issues/6643
+```
+
+It builds BugTrail from GitHub's source archive and uses the demo store shipped inside the
+package.
 
 <details><summary>Example output (shortened)</summary>
 
@@ -85,11 +95,12 @@ SIMILAR PAST FIXES (similar commit message: evidence, not a cause)
 
 </details>
 
-**On your own Python repo** (no clone of BugTrail needed):
+**On your own Python repo** (no clone of BugTrail needed; Git is needed for the repo's
+history):
 
 ```powershell
-uvx --from git+https://github.com/zz75da/bugtrail bugtrail index . --db .bugtrail/store.rl
-uvx --from git+https://github.com/zz75da/bugtrail bugtrail triage --db .bugtrail/store.rl --issue-file bug.md
+uvx --from https://github.com/zz75da/bugtrail/archive/refs/heads/main.tar.gz bugtrail index . --db .bugtrail/store.rl
+uvx --from https://github.com/zz75da/bugtrail/archive/refs/heads/main.tar.gz bugtrail triage --db .bugtrail/store.rl --issue-file bug.md
 ```
 
 Other formats: `--format json` (stable schema `bugtrail.triage/v1`, listed by

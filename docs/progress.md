@@ -12,9 +12,10 @@ once steps 1–3 are done.
    gh repo edit zz75da/bugtrail --visibility public --accept-visibility-change-consequences
    gh repo edit zz75da/bugtrail --add-topic relate --add-topic relate-neo4j-hackathon
    ```
-   Then check: README badges load, and the `uvx --from git+https://github.com/zz75da/bugtrail
-   ...` line in JUDGES.md works for someone else (it currently works only with your
-   credentials).
+   Then check that the README badges load, and run JUDGES.md step 1 on the other Windows PC:
+   `uvx --from https://github.com/zz75da/bugtrail/archive/refs/heads/main.tar.gz ...`.
+   That form needs no Git. While the repo is private, the archive URL returns 404, so it
+   can only be tested after this step.
 2. **Enable GitHub Pages** (Pages on a free account needs the repo to be public, so do this
    after step 1): Settings → Pages → Source "GitHub Actions", then Actions → "Pages" → Run
    workflow. Check that <https://zz75da.github.io/bugtrail/> loads and that the **Auth from
@@ -71,6 +72,7 @@ experiment.
 | `.mcp.json` from the fresh clone | `relate serve --mcp stdio --read-only --safe` lists `read_cypher` and `get_schema`; `bugtrail-mcp` lists 12 tools |
 | `bugtrail doctor` in the fresh clone | all required checks pass |
 | JUDGES.md uvx command (`git+https`) from an empty folder | OK, bundled store, nothing written to the folder, past fix 9eab9f74 shown |
+| uvx **without Git** (found on a clean Windows 10 PC: `git+https` fails with "Git executable not found") | JUDGES and README now use the GitHub archive URL. Tested with Git removed from PATH: a GitHub-style `main.tar.gz` (17 MB) served over HTTP builds and runs, with the bundled store and the past fix shown |
 | JUDGES.md Relate CLI queries a–c | outputs match the "Expected" lines |
 | Relative links and anchors in the 27 tracked .md files | 0 broken |
 | External links | all 200, except the repo, CI badge and Pages URLs: 404 until steps 1–2 |
