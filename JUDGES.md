@@ -1,8 +1,9 @@
 # BugTrail in 5 minutes (for judges)
 
 Each step is copy-paste. Windows PowerShell first; macOS/Linux lines are given where they
-differ. Nothing here needs an API key, an account or money: no LLM runs, and the only model
-is a local embedding model (bge-small, CPU).
+differ. Steps 1–3 need no API key, account or money: no LLM runs, and the only model is a
+local embedding model (bge-small, CPU). Step 4 uses Claude Code, so it needs an Anthropic
+account.
 
 | Step | Time | What you see |
 |---|---|---|
@@ -155,8 +156,16 @@ claude
 ```
 
 `install-claude` writes the absolute `relate` path into `.mcp.json` if `relate` is not on
-PATH, and installs the Relate skill (`relate skill install --agent claude-code`). Approve the
-two project servers when asked. `/mcp` lists them.
+PATH (otherwise it leaves the file as committed), and installs the Relate skill
+(`relate skill install --agent claude-code`). Approve the two project servers when asked.
+`/mcp` lists them.
+
+- **`claude` not recognized:** the terminal command isn't installed. Either install it
+  (`irm https://claude.ai/install.ps1 | iex`; macOS/Linux:
+  `curl -fsSL https://claude.ai/install.sh | bash`) and open a new terminal, or skip the
+  `claude` line and use the Claude Code extension in VS Code: open the cloned folder, then
+  open a new Claude Code session there. It reads the same `.mcp.json`.
+- Claude Code needs an Anthropic account. This step is optional; steps 1–3 need none.
 
 Then ask:
 

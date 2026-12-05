@@ -456,7 +456,13 @@ def cmd_install_claude(args: argparse.Namespace) -> int:
         current = json.loads(target.read_text(encoding="utf-8") or "{}")
     servers = {**current.get("mcpServers", {}), **mcp_servers(args.db, cli, args.dir)}
     new = {**current, "mcpServers": servers}
-    steps = [f"write {target} (servers: {', '.join(servers)})"]
+    # Rewrite only on a real change, so a fresh clone (whose committed .mcp.json is already
+    # right) is not left with a formatting-only diff.
+    write = new != current
+    steps = [
+        f"{'write' if write else 'keep (already up to date)'} {target} "
+        f"(servers: {', '.join(servers)})"
+    ]
     skill = None
     if not args.no_skill:
         skill = [cli, "skill", "install", "--agent", "claude-code"] if cli else None
@@ -466,7 +472,8 @@ def cmd_install_claude(args: argparse.Namespace) -> int:
             else "skip Relate skill: relate CLI not found (see bugtrail doctor)"
         )
     if not args.dry_run:
-        target.write_text(json.dumps(new, indent=2) + "\n", encoding="utf-8")
+        if write:
+            target.write_text(json.dumps(new, indent=2) + "\n", encoding="utf-8", newline="\n")
         if skill:
             out = subprocess.run(skill, capture_output=True, text=True, timeout=60)
             lines = (out.stdout or out.stderr).strip().splitlines()

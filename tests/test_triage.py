@@ -373,6 +373,14 @@ def test_install_claude_merges_mcp_json(
     assert code == 0 and set(servers) == {"other", "bugtrail", "relate"}
     relate_args = servers["relate"]["args"]
     assert {"--read-only", "--safe", "stdio"} <= set(relate_args)
+    # Same content, other formatting (like the committed file): left byte for byte as is.
+    compact = json.dumps({"mcpServers": servers})
+    target.write_text(compact, encoding="utf-8")
+    code, out = _run(
+        capsys, "install-claude", "--db", str(db), "--dir", str(tmp_path), "--no-skill"
+    )
+    assert code == 0 and "already up to date" in out
+    assert target.read_text(encoding="utf-8") == compact
     assert _run(capsys, "install-claude", "--db", str(tmp_path / "nope.rl"))[0] == cli.EXIT_STORE
 
 
