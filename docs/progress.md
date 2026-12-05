@@ -74,6 +74,7 @@ experiment.
 | JUDGES.md uvx command (`git+https`) from an empty folder | OK, bundled store, nothing written to the folder, past fix 9eab9f74 shown |
 | uvx **without Git** (found on a clean Windows 10 PC: `git+https` fails with "Git executable not found") | JUDGES and README now use the GitHub archive URL. Tested with Git removed from PATH: a GitHub-style `main.tar.gz` (17 MB) served over HTTP builds and runs, with the bundled store and the past fix shown |
 | uvx on the same PC after installing Git: "failed to rename file ... Access is denied (os error 5)" while caching `pywin32==312` (pulled in by `mcp` on Windows) | Not a BugTrail bug: a Windows file lock, usually antivirus scanning the freshly unpacked wheel. Rerunning resumes from the cache. JUDGES and README now say so |
+| JUDGES step 1 on a clean Windows 10 PC (Git installed, repo still private) | **Verified 2026-12-05**: the second run built, then printed SUSPECTS, TESTS TO RUN and the past fix 9eab9f74 |
 | JUDGES.md Relate CLI queries a–c | outputs match the "Expected" lines |
 | Relative links and anchors in the 27 tracked .md files | 0 broken |
 | External links | all 200, except the repo, CI badge and Pages URLs: 404 until steps 1–2 |
