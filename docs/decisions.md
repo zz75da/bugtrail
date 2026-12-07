@@ -559,3 +559,10 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
   so no token is ever handed to a workflow. The private-repo workaround
   (`fork-while-private.yml`) stays in `docs/github_action.md` for anyone in that
   situation.
+- **Bot comment: every text field is escaped, not only past-fix subjects** (2026-12-07).
+  The first real run on the fork showed GitHub linking "keyword #3" in a suspect's reason to
+  psf/requests#3 (and "(#7431)" in a recent commit). D43 had escaped `#` only in past-fix
+  subjects. `_md` (and `md` in `web/engine.js`) now puts a zero-width space after every `#`
+  and `@`, inside `GH-` and inside `github.com`. A test checks that the rendered comment has
+  no autolink outside code. The two comments were deleted before the fix, which also
+  removed their cross-references (checked on the psf/requests timelines).
