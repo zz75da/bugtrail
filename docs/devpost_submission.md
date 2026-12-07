@@ -202,8 +202,10 @@ and next actions from templates over graph paths.
 
 ## Gallery (upload in this order)
 
-Devpost shows the first image as the thumbnail. All the files are in `docs/img/`, at
-1440×900 (2× for the cards).
+Devpost shows the first image as the thumbnail and recommends 3:2. Upload images 1–7 from
+`docs/img/devpost/` (3:2 copies, padded with each image's own background, nothing
+cropped; the bot comment is cut below its Suspects table) and image 8 from `docs/img/`.
+All are under 5 MB.
 
 | # | File | Caption |
 |---|---|---|
