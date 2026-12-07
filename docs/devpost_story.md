@@ -68,7 +68,7 @@ correction.
   - For psf__requests-2153, search misses the fix, but on the benchmark's snapshot the
     panel shows an earlier commit on the same function, made while the issue was open.
 
-## Challenges
+## Challenges I ran into
 
 - Making the graph earn its place honestly. Several plausible graph features measured as
   null, and I reported them instead of tuning until something looked good.
@@ -77,12 +77,25 @@ correction.
   date.
 - Keeping the browser and Python bit-for-bit consistent.
 
+## Accomplishments that I'm proud of
+
+- **90% from the issue text alone.** On 150 real issues, at least one fixed file is in the
+  top 5, with no LLM and at a cost of 0 €.
+- **One Relate graph, four ways to use it.** The CLI, the browser, Claude Code over MCP and
+  the GitHub Action all read the same store with the same Cypher. A parity test shows the
+  browser ranks exactly like Python on all 37 psf/requests benchmark bugs.
+- **It works outside my machine.** The bot triaged real issues on a fork of psf/requests in
+  under a minute per run. The 5-minute judge path was tested on a clean Windows PC.
+- **Honest numbers.** The evaluations were pre-registered, each configuration was frozen
+  before its single run on the 150 bugs, and the results that didn't work are published
+  next to the ones that did.
+
 ## What I learned
 
 - Relate's hybrid search in a single Cypher statement makes the ranking inspectable.
 - A pre-registered null result is more useful to the next person than an unreported "win".
 
-## What's next
+## What's next for BugTrail
 
 - Other languages (tree-sitter).
 - Commit bodies and PR descriptions in the past-fix memory.
