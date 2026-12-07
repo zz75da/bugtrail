@@ -1,5 +1,9 @@
 # Devpost submission (draft)
 
+The text to paste into Devpost's "About the project" box is
+[devpost_story.md](devpost_story.md) (tables turned into lists, first person). This file
+keeps the internal notes: rules, judging weights, tags and the gallery order.
+
 From the official rules (<https://relate.devpost.com/rules>, checked by hand on
 2026-12-04):
 
