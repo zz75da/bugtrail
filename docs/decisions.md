@@ -519,7 +519,8 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
     "past fix" was the fix commit.
   - The eval stores need no cut: they stop at the bug's base commit.
 - **Bot comment.** It writes `#​N` (with a zero-width space), so posting never
-  cross-references old issues.
+  cross-references old issues. (Only in past-fix subjects: the rest of the comment was not
+  escaped. Found and fixed on 2026-12-07, see D44.)
 - **Demo examples.** 1768 (search finds it), 2153 (search misses; the panel points at the
   function the fix changed), 6643 (honest miss), then the tuning-set demo.
 - **`uvx` from any folder.**
@@ -564,5 +565,15 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
   psf/requests#3 (and "(#7431)" in a recent commit). D43 had escaped `#` only in past-fix
   subjects. `_md` (and `md` in `web/engine.js`) now puts a zero-width space after every `#`
   and `@`, inside `GH-` and inside `github.com`. A test checks that the rendered comment has
-  no autolink outside code. The two comments were deleted before the fix, which also
-  removed their cross-references (checked on the psf/requests timelines).
+  no autolink outside code.
+  - **What the first run did upstream.** The two comments created 4 cross-references on
+    psf/requests: "github-actions mentioned this issue" on #7425 (twice), #7429, #7460 and
+    #7497, all from recent-commit subjects such as "(#7425)". The 15 other numbers in the
+    comments (ranks like "keyword #3", and #6994, #7431) left no entry.
+  - **Deleting the comments did not remove them.** An earlier note here said it did; that
+    was wrong: only #3 and #7431 had been checked, and they never had an entry.
+  - **Deleting the source issues did.** Fork issues 1 and 2 were deleted and reopened with
+    the same texts as issues 3 and 4. The four timelines then had no entry from the fork,
+    and the new comments created none (all 19 numbers checked).
+  - Subscribers to those four issues may have been notified of the mentions while they
+    existed (17:56 to about 18:49 UTC, under an hour).

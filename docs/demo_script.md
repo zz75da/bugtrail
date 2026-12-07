@@ -15,7 +15,9 @@ the bot comment, Claude Code.
   <http://localhost:8080/?theme=light&idle>.
 - Claude Code open in the clone, with both MCP servers approved (`/mcp` shows `bugtrail` and
   `relate`). Ask one throwaway question first, so the servers are warm.
-- The bot's comment on the fork's issue open in a tab (the fork and its 2 issues are on the to-do list in `docs/progress.md`).
+- The bot's comment open in a tab: <https://github.com/zz75da/requests/issues/3> (text of
+  psf/requests issue 6643; issue 4 is the redirect demo). Fork issues 1 and 2 no longer
+  exist (deleted on 2026-12-07, see D44).
   Fallback: the browser's **Bot comment** tab shows the same markdown.
 - Notifications off. Use a browser profile and terminal prompt with no personal data.
 

@@ -18,8 +18,9 @@ the comment text are neutralised with a zero-width space.
 It is a starting point for a maintainer, not a diagnosis. It costs 0 €: no LLM, no API
 key, no secret beyond the workflow's own `GITHUB_TOKEN`. It works for Python projects.
 
-A real comment, on a fork of psf/requests with the text of issue 6643 (run on
-2026-12-07, 46 s for the whole job, 0.8 s for the triage itself):
+A real comment, on [issue 3 of a fork of psf/requests](https://github.com/zz75da/requests/issues/3)
+with the text of psf/requests issue 6643 (run on 2026-12-07: 44 s for the whole job, 0.6 s
+for the triage itself):
 
 ![BugTrail's comment on an issue in a fork of psf/requests](img/bot_comment_1.png)
 

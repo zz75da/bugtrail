@@ -14,8 +14,9 @@ Do these in order. Every other item is done and pushed.
    works with `--no-cache`.
 2. GitHub Pages live at <https://zz75da.github.io/bugtrail/> (redeployed after the bot
    fix).
-3. Bot on the fork `zz75da/requests` (public action): issues 1 and 2 commented; a linking
-   bug found and fixed (D44); screenshots in `docs/img/bot_comment_1.png` and `_2.png`.
+3. Bot on the fork `zz75da/requests` (public action): issues 3 and 4 commented (1 and 2
+   were deleted to remove 4 cross-references on psf/requests); a linking bug found and
+   fixed (D44); screenshots in `docs/img/bot_comment_1.png` and `_2.png`.
 
 **Wed Dec 9**
 
@@ -62,7 +63,7 @@ experiment.
 | uvx on the same PC after installing Git: "failed to rename file ... Access is denied (os error 5)" while caching `pywin32==312` (pulled in by `mcp` on Windows) | Not a BugTrail bug: a Windows file lock, usually antivirus scanning the freshly unpacked wheel. Rerunning resumes from the cache. JUDGES and README now say so |
 | JUDGES step 4 on this PC: `install-claude` OK, but it reformatted the committed `.mcp.json` (a diff in a judge's clone), and `claude` was "not recognized" (only the VS Code extension is installed) | `install-claude` now rewrites `.mcp.json` only on a real change (test added; the clean clone stays clean). JUDGES step 4: how to install the `claude` command or use the VS Code extension; steps 1–3 need no account, step 4 does |
 | JUDGES step 4 prompts in the `claude` CLI on this PC | **Verified 2026-12-05**: both servers connected; triage + next_hop, then `tests_for` found the #6643 regression test; `relate.read_cypher` gave the 5 most-changed functions (now listed in claude_code_demo.md, with why triage ignores issue numbers in docstrings) |
-| Bot on the fork (`zz75da/requests`, public action), 2026-12-07 | Both runs passed (about 46 s). **Bug found:** GitHub autolinked `#N` ranks in the comment ("keyword #3" → psf/requests#3). Comments deleted (cross-references gone), every text field now escaped, test added (D44). **Re-run after the fix: both passed, no issue links**; screenshots in `docs/img/bot_comment_1.png` and `_2.png` (gallery item 5, github_action.md) |
+| Bot on the fork (`zz75da/requests`, public action), 2026-12-07 | Both runs passed (about 46 s). **Bug found:** GitHub autolinked `#N` ranks in the comment ("keyword #3" → psf/requests#3). The first comments created 4 cross-references on psf/requests (#7425 twice, #7429, #7460, #7497); subscribers may have been notified. Deleting the comments did **not** remove them (an earlier line here said it did); deleting fork issues 1 and 2 did. Every text field is now escaped, test added (D44). **Reopened as fork issues 3 and 4: both runs passed, no issue links, no upstream entry** (19 numbers checked); screenshots in `docs/img/bot_comment_1.png` (issue 3) and `_2.png` (issue 4) |
 | Archive-URL uvx (`--no-cache`) after the repo went public | **Verified 2026-12-07**: tests to run and past fix 9eab9f74 shown. JUDGES now says the other sections show today's requests (2023–2026 commits) |
 | JUDGES step 1 on a clean Windows 10 PC (Git installed, repo still private) | **Verified 2026-12-05**: the second run built, then printed SUSPECTS, TESTS TO RUN and the past fix 9eab9f74 |
 | JUDGES.md Relate CLI queries a–c | outputs match the "Expected" lines |
