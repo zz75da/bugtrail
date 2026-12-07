@@ -288,6 +288,36 @@ def test_markdown_cells_are_escaped() -> None:
     from bugtrail.triage import _md
 
     assert _md("a|b <x> @me") == "a\\|b &lt;x&gt; @​me"
+    assert _md("keyword #3 (GH-12) github.com/o/r/issues/4") == (
+        "keyword #​3 (GH​-12) github​.com/o/r/issues/4"
+    )
+
+
+def _links_outside_code(md: str) -> list[str]:
+    """Everything GitHub would autolink to an issue or a user, outside code spans/blocks."""
+    import re
+
+    text = re.sub(r"```.*?```", "", md, flags=re.S)
+    text = re.sub(r"`[^`]*`", "", text)
+    text = text.replace("https://github.com/zz75da/bugtrail", "")  # the footer link
+    return re.findall(r"#\d|GH-\d|@\w|github\.com/\S+/(?:issues|pull)/\d", text)
+
+
+def test_bot_comment_links_no_issue(tb: Toolbox) -> None:
+    """The real bug of 2026-12-07: "keyword #3" in a suspect's "why" linked psf/requests#3.
+    Every text field of the comment, not only the past-fix subjects, must be escaped."""
+    from bugtrail.triage import render_markdown
+
+    r = triage(tb, Issue(text="load_settings fails on a missing timeout key"))
+    assert r["suspects"] and "#" in r["suspects"][0]["why"]  # ranks are written "#N"
+    md = render_markdown(
+        r
+        | {
+            "recent_commits": [{"sha": "abc", "date": "2026-01-01", "subject": "Fix (#7431)"}],
+            "warnings": ["see GH-12 and @me"],
+        }
+    )
+    assert _links_outside_code(md) == []
 
 
 def test_cli_index_forwards_arguments(

@@ -818,16 +818,18 @@ def render_text(r: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+_ZWSP = "\u200b"  # zero-width space: invisible, but it stops GitHub's autolinking
+
+
 def _md(s: str) -> str:
-    """Safe inside a Markdown table cell or list item (no pipes, no HTML, no mentions)."""
+    """Safe inside a Markdown table cell or list item: no pipes, no HTML, and nothing GitHub
+    would turn into a notification or a cross-reference. `@user` would notify someone;
+    `#3`, `GH-3` and github.com issue URLs would link old issues and add a "mentioned this"
+    event to each of them (ranks like "keyword #3" and commit subjects like "(#7431)" are
+    everywhere in a triage)."""
     s = str(s).replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
-    return s.replace("@", "@​")  # zero-width space: no @mention notifications
-
-
-def _md_ref(s: str) -> str:
-    """`_md`, plus `#123` kept from linking: a bot comment must not cross-reference old
-    issues (GitHub would add a "mentioned this" event to each of them)."""
-    return _md(s).replace("#", "#\u200b")
+    s = s.replace("@", "@" + _ZWSP).replace("#", "#" + _ZWSP)
+    return s.replace("GH-", "GH" + _ZWSP + "-").replace("github.com", "github" + _ZWSP + ".com")
 
 
 def render_markdown(r: dict[str, Any]) -> str:
@@ -870,7 +872,7 @@ def render_markdown(r: dict[str, Any]) -> str:
         out += ["_Past commits with the most similar message, and what they changed._", ""]
         for c in r["past_fixes"]:
             fns = ", ".join(f"`{_md(n)}`" for n in _shorts(c["modified"])) or "_no function_"
-            out.append(f"- `{c['sha']}` {c['date']} {_md_ref(c['subject'])} → {fns}")
+            out.append(f"- `{c['sha']}` {c['date']} {_md(c['subject'])} → {fns}")
         out += ["", "</details>"]
     if r["recent_commits"]:
         out += ["", "<details><summary>Recent commits on the suspects</summary>", ""]

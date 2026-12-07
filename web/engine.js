@@ -849,9 +849,18 @@ export function mermaid(suspects, tests) {
   return ["flowchart LR", ...[...nodes.values()].map(([, d]) => `  ${d}`), ...edges].join("\n");
 }
 
-const md = (s) => String(s).replace(/\|/g, "\\|").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/@/g, "@\u200b");
-// `#123` kept from linking: a bot comment must not cross-reference old issues
-const mdRef = (s) => md(s).replace(/#/g, "#\u200b");
+// Port of triage._md: nothing GitHub would turn into a notification (@user) or a
+// cross-reference (#3, GH-3, github.com URLs); a zero-width space stops the autolinking.
+const ZWSP = "​";
+const md = (s) =>
+  String(s)
+    .replace(/\|/g, "\\|")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/@/g, "@" + ZWSP)
+    .replace(/#/g, "#" + ZWSP)
+    .replace(/GH-/g, "GH" + ZWSP + "-")
+    .replace(/github\.com/g, "github" + ZWSP + ".com");
 
 // Port of triage.render_markdown: the exact comment the GitHub Action posts.
 export function renderMarkdown(r) {
@@ -880,7 +889,7 @@ export function renderMarkdown(r) {
     out.push("_Past commits with the most similar message, and what they changed._", "");
     for (const c of r.past_fixes) {
       const fns = [...new Set(c.modified.map(short))].map((n) => `\`${md(n)}\``).join(", ") || "_no function_";
-      out.push(`- \`${c.sha}\` ${c.date} ${mdRef(c.subject)} → ${fns}`);
+      out.push(`- \`${c.sha}\` ${c.date} ${md(c.subject)} → ${fns}`);
     }
     out.push("", "</details>");
   }
