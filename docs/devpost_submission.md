@@ -171,7 +171,7 @@ Devpost shows the first image as the thumbnail. All the files are in `docs/img/`
 | 2 | `web_past_fixes_light.png` | Similar past fixes: issue → similar commit → MODIFIED → function. For psf__requests-2153, the commit changed the function the final fix changed. |
 | 3 | `web_graph_light.png` | The evidence graph and next_hop: you can walk only the edges the store has. |
 | 4 | `web_benchmark_light.png` | 150 SWE-bench issues, frozen run, misses included. At least one fixed file in the top 5: 90%; all fixed files: 75%. |
-| 5 | `web_bot_comment_light.png` | The GitHub Action's comment on a new issue: suspects, the pytest command, co-changes and past fixes. No LLM. |
+| 5 | `bot_comment_1.png` | The GitHub Action's real comment on an issue in a fork of psf/requests (#6643's text): suspects with reasons, the pytest command, co-changes. 0.8 s, no LLM. |
 | 6 | `web_under_the_hood_light.png` | Under the hood: every Cypher statement that ran, with rows and timings. |
 | 7 | `web_workspace_dark.png` | Dark theme. |
 | 8 | `bugtrail_demo.gif` | A 20-second walkthrough. |

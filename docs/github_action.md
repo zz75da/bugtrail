@@ -9,12 +9,19 @@ history) into a Relate graph and comments with:
 - **Tests to run**, as a ready `pytest` command;
 - **Files that usually change with them** (git co-change);
 - **Similar past fixes**: past commits whose message is most like the issue, and the
-  functions they changed. `#N` in commit subjects is neutralised so the bot never
-  cross-references old issues;
+  functions they changed;
 - recent commits on the suspects and a Mermaid evidence graph (collapsed).
+
+It never notifies or cross-references anyone: `@`, `#N`, `GH-N` and github.com URLs in
+the comment text are neutralised with a zero-width space.
 
 It is a starting point for a maintainer, not a diagnosis. It costs 0 €: no LLM, no API
 key, no secret beyond the workflow's own `GITHUB_TOKEN`. It works for Python projects.
+
+A real comment, on a fork of psf/requests with the text of issue 6643 (run on
+2026-12-07, 46 s for the whole job, 0.8 s for the triage itself):
+
+![BugTrail's comment on an issue in a fork of psf/requests](img/bot_comment_1.png)
 
 ## Use it on your repository
 
