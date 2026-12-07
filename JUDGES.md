@@ -58,6 +58,9 @@ uvx --from https://github.com/zz75da/bugtrail/archive/refs/heads/main.tar.gz bug
   - It is the date of the fix PR (#2153), which is also the date SWE-bench uses.
   - Without the flag, BugTrail cuts at the issue's own date (2014-05-16). The demo graph's
     history starts on 2014-05-26, so that section would be empty.
+  - Only that section is cut. The demo graph is today's psf/requests, so RECENT COMMITS and
+    USUALLY CHANGES WITH THESE show 2023–2026 commits. The benchmark instead indexes each
+    bug at its own base commit.
 
 What to look for in the output:
 
