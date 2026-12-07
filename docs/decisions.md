@@ -577,3 +577,12 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
     and the new comments created none (all 19 numbers checked).
   - Subscribers to those four issues may have been notified of the mentions while they
     existed (17:56 to about 18:49 UTC, under an hour).
+- **Rules check (official rules, Nov 27 version)** (2026-12-07).
+  - The README comparison names no other entry: it compares categories (crash-time tools,
+    agent-memory tools, BugTrail) and makes no claim about any specific project.
+  - Brand: no Relate or Neo4j logo or mascot is used or modified (all images are BugTrail
+    screenshots and charts; the logo and favicon are BugTrail's own SVG). No text says
+    "official", "endorsed" or "certified". Relate is named only to identify what BugTrail
+    is built on, and the Devpost text says BugTrail is not a Relate or Neo4j product.
+  - `docs/devpost_submission.md` has the three Section 4 lists: Relate capabilities used,
+    third-party tools, AI tools used.

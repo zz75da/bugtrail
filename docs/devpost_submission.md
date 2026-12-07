@@ -128,6 +128,42 @@ Enter these one at a time in the "Built with" field:
 
 Optional agent mode, if you want to tag it: `ollama` · `langgraph`.
 
+## Relate capabilities used (rules, Section 4)
+
+Relate is named here only to say what BugTrail is built on. BugTrail is an independent
+hackathon entry, not a Relate or Neo4j product.
+
+| Capability | How BugTrail uses it |
+|---|---|
+| `relate-db` 1.5.0, embedded in Python | One single-file store (`.rl`) per repository snapshot: functions, classes, files, commits and their edges. Opened in-process by the CLI, the MCP server and the GitHub Action |
+| Cypher (openCypher) | Every graph read: suspects, tests, co-changes, past fixes, `next_hop`, `explain_path` |
+| FULLTEXT indexes | BM25 over function names, qualified names, docstrings and the identifiers in their code, and over commit messages (`SEARCH … SCORE AS`) |
+| VECTOR indexes | Cosine search over local bge-small embeddings of functions and commit messages, filtered inside `SEARCH` on `repo` and `is_test` |
+| Hybrid search in one statement | BM25 and vector results fused with reciprocal rank fusion inside a single Cypher query (`CALL () { SEARCH … UNION ALL SEARCH … }`) |
+| `relate` CLI | `relate query --database data/bugtrail.rl` (JUDGES.md step 2); `relate skill install --agent claude-code` |
+| Relate MCP server | `relate serve --mcp stdio --read-only --safe` in `.mcp.json`, next to BugTrail's own MCP server, on the same store |
+| `@relate/relate-wasm` 1.5.0 | The browser demo runs the same Cypher on the same graph in a web worker, with no server |
+
+## Third-party tools (rules, Section 4)
+
+All open source or free to use; licenses in NOTICE. AI tools are listed separately below.
+
+| Tool | Role |
+|---|---|
+| Python, `ast` (standard library) | Parsing code into the graph |
+| Git | Commit history for the MODIFIED and CO_CHANGED edges |
+| fastembed + BAAI/bge-small-en-v1.5 | Local CPU embeddings (see AI tools) |
+| MCP Python SDK (FastMCP) | BugTrail's MCP server |
+| cytoscape.js; Inter and JetBrains Mono fonts | Browser graph view and typography |
+| Node.js | The browser-vs-Python parity test |
+| LangGraph, langchain-ollama, langchain-mcp-adapters | Optional, off-by-default local agent mode |
+| LlamaIndex (core) | A retrieval baseline in the evaluation only |
+| matplotlib | Result charts in `docs/img/` |
+| SWE-bench, SWE-bench Lite and Verified (data) | The 150-issue benchmark |
+| uv, pytest, ruff | Packaging, tests, lint |
+| GitHub Actions (`actions/checkout`, `astral-sh/setup-uv`, `actions/cache`), GitHub Pages, GitHub REST API | CI, the triage bot, the browser demo's hosting, fetching an issue by URL |
+| Playwright (with Microsoft Edge), ffmpeg | Screenshots and the demo GIF/video (development only, not shipped) |
+
 ## AI tools used (required by the rules, Sections 3–4)
 
 | Tool | Where | Role |

@@ -247,18 +247,17 @@ correction.
 
 ## How BugTrail compares
 
-Different tools for different moments. Facts as described in the other projects' public
-material (December 2026).
+Different kinds of tools serve different moments in a bug's life. This compares
+categories, not specific projects.
 
-| | Crash-time debugger (e.g. RelateBugFinder) | Agent memory (e.g. Receipts) | **BugTrail** |
+| | Crash-time tools | Agent-memory tools | **BugTrail** |
 |---|---|---|---|
-| Starts from | A stack trace from a failing run, runtime traces, git history | The coding agent's own sessions over a codebase | **The bug report text** (plus a traceback if pasted) |
-| Answers | Where did this crash come from? | What did the agent see and cite? | Where should I start reading, what should I run, what changed with it, what was fixed before? |
-| Search | Proximity to the crash × recency | Full-text + graph expansion | Full-text + vector + mentions (RRF in Cypher), graph for paths |
-| Evaluated on | BugsInPy (59 held-out bugs, MRR) | Replayed Flask/Requests releases | 150 SWE-bench issues, pre-registered, CIs |
+| Start from | A stack trace or runtime data from a failing run | What a coding agent saw in earlier sessions | **The bug report text** (plus a traceback if one is pasted) |
+| Answer | Where did this crash come from? | What did the agent already look at? | Where should I start reading, what should I run, what changed with it, what was fixed before? |
+| Need | A run that reproduces the bug | Earlier agent sessions | The issue text and the repository |
 
-They are complementary: a crash-time tool helps once you can reproduce; BugTrail helps
-before.
+BugTrail starts from the bug report, before anyone has reproduced the bug. Once someone
+can reproduce it, a crash-time tool has more to work with.
 
 ## Claude Code (MCP) and the GitHub Action bot
 
