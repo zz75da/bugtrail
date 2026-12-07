@@ -55,6 +55,16 @@ Needs [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/) (on Windo
 `winget install --id Git.Git -e`). The first run downloads the local embedding model (about
 70 MB). The demo store `data/bugtrail.rl` (psf/requests) is committed.
 
+**No API key, no paid service.** Triage, the browser demo, the MCP server and the GitHub
+Action use no LLM; the only model is the local embedding model BAAI/bge-small-en-v1.5
+(fastembed, CPU). Two optional extras use a model you bring yourself:
+
+- **Claude Code** (provider Anthropic): sign in with your own Claude account when `claude`
+  starts. BugTrail stores no key.
+- **Agent mode** (off by default, `python -m bugtrail.agent.run`): the local model qwen3:4b
+  through [Ollama](https://ollama.com) (`ollama pull qwen3:4b`). No key; nothing leaves your
+  machine.
+
 **No Git? 1 command:**
 
 ```powershell
