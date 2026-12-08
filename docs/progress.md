@@ -4,11 +4,10 @@
 
 Do these in order. Every other item is done and pushed.
 
-**Still to do from Dec 7 (1 min):** revoke the old token itself:
-<https://github.com/settings/personal-access-tokens> → `bugtrail-fork-read` → Revoke. (The
-`BUGTRAIL_REPO_TOKEN` secret was deleted from the fork on Dec 7.)
-
 **Done Mon Dec 7**
+
+0. The old private-repo token (`bugtrail-fork-demo`) was deleted in GitHub settings, and
+   the `BUGTRAIL_REPO_TOKEN` secret was deleted from the fork.
 
 1. Repo public, topics `relate` and `relate-neo4j-hackathon`; the archive-URL `uvx` command
    works with `--no-cache`.
@@ -83,10 +82,8 @@ No token or secret is needed. It only works once step 1 is done: a public fork c
 an action from a private repository. About 15 minutes. Run the commands in PowerShell, one
 at a time, from the bugtrail clone.
 
-**If you already created the `bugtrail-fork-read` token** for the old private-repo
-workaround, revoke it: <https://github.com/settings/personal-access-tokens> →
-`bugtrail-fork-read` → Revoke. If you also stored it on the fork, delete the secret:
-`gh secret delete BUGTRAIL_REPO_TOKEN --repo zz75da/requests`.
+The token made for the old private-repo workaround (`bugtrail-fork-demo`) and its fork
+secret were both deleted on Dec 7.
 
 1. **Fork:** already created (`zz75da/requests`), with Issues enabled.
 2. **Enable Actions on the fork:** go to the **Actions** tab and click "I understand my

@@ -124,13 +124,14 @@ the same function, made while the issue was open.
 
 ## Built with (Devpost tags)
 
-Enter these one at a time in the "Built with" field:
+**Final list (17 tags, Devpost allows 25).** Enter them one at a time in the "Built with"
+field, pressing Enter after each:
 
 `relate` · `relate-db` · `relate-wasm` · `cypher` · `python` · `javascript` ·
 `webassembly` · `mcp` · `claude-code` · `fastembed` · `cytoscape.js` · `github-actions` ·
-`github-pages` · `swe-bench` · `uv`
+`github-pages` · `swe-bench` · `uv` · `ollama` · `langgraph`
 
-Optional agent mode, if you want to tag it: `ollama` · `langgraph`.
+The last two are for the optional local agent mode.
 
 ## Relate capabilities used (rules, Section 4)
 
@@ -210,10 +211,10 @@ image's own background, nothing cropped (the bot comment is cut below its Suspec
 | # | File | Caption |
 |---|---|---|
 | 1 | `web_workspace_light.png` | Paste a bug report: suspects, each with its evidence path, and the real fix at #1 (psf__requests-1768). Relate runs in the browser. |
-| 2 | `web_past_fixes_light.png` | Similar past fixes: issue → similar commit → MODIFIED → function. For psf__requests-2153, the commit changed the function the final fix changed. |
+| 2 | `web_past_fixes_light.png` | Similar past fixes: issue → similar commit → MODIFIED → function. For psf__requests-2153, it's the function the final fix changed. |
 | 3 | `web_graph_light.png` | The evidence graph and next_hop: you can walk only the edges the store has. |
 | 4 | `web_benchmark_light.png` | 150 SWE-bench issues, frozen run, misses included. At least one fixed file in the top 5: 90%; all fixed files: 75%. |
-| 5 | `bot_comment_1.png` | The GitHub Action's real comment on an issue in a fork of psf/requests (the text of issue 6643): suspects with reasons, the pytest command, co-changes. 0.6 s, no LLM. |
+| 5 | `bot_comment_1.png` | The GitHub Action's real comment in a psf/requests fork (issue 6643's text): suspects, reasons, pytest command, co-changes. 0.6 s, no LLM. |
 | 6 | `web_under_the_hood_light.png` | Under the hood: every Cypher statement that ran, with rows and timings. |
 | 7 | `web_workspace_dark.png` | Dark theme. |
 | 8 | `bugtrail_demo.gif` | A 20-second walkthrough. |
