@@ -155,7 +155,17 @@ relate clone cache/p.rl cache/p2.rl        # ~19e6, same node/relationship count
 
 ## Feedback to send
 
-Drafts for `relate agent-feedback`. **Not sent**: to review first.
+**Sent 2026-12-10** with `relate agent-feedback` (Relate 1.5.0, Windows), after the grant
+(`relate feedback enable`, 30 days). Items 2, 3 and 4 were sent and confirmed by the sink.
+Item 1 was dropped: the hint it quotes could not be re-checked. Notes from sending:
+
+- The local content policy refused two first drafts: a store file name (`data_filename`)
+  and a commit hash / repo name (`identifier`). They were resent in generic words.
+- A grant made in PowerShell was not seen by `relate` run from Git Bash on the same PC
+  (`not_enabled`); from PowerShell it worked.
+- Item 3 was softened: the `info` error now prints the `--database` usage line.
+
+The drafts as first written:
 
 2. **No way to compact a `.rl` bundle from Python, and no hint that it's needed.** Draft:
    "After one large write transaction (~47k relationships, 2.4k 384-dim vectors), a `.rl`

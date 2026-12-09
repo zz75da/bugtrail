@@ -25,16 +25,12 @@ Do these in order. Every other item is done and pushed.
 5. **relate-ideas PR: opened 2026-12-10**, <https://github.com/jexp/relate-ideas/pull/4>.
    It adds `Project/bugtrail.md` (vault convention, wikilinks checked) and one README line
    under Software & Code Intelligence. Nothing left to do unless the maintainer asks.
-6. **Submit on Devpost**, using `docs/devpost_submission.md`: title, tagline, the text
-   sections, the Built-with tags, and the gallery in the listed order. Paste the video link.
-   - Editing is allowed until the deadline: "You may edit your submission until the
-     deadline" (official rules, Section 4, checked 2026-12-04).
-   - **Deadline: 6:00 PM PST, Fri Dec 11** (03:00 Paris on Dec 12). Late entries are not
-     accepted. The target stays Dec 9, which leaves two days for edits.
-   - Include the "AI tools used" list from `docs/devpost_submission.md`. The rules
-     (Sections 3–4) require it.
-7. Optional: send the Relate feedback drafts (`docs/relate_notes.md` → "Feedback to send",
-   #1–#4) with `relate agent-feedback`, after reviewing them.
+6. **Devpost: submitted 2026-12-10.** Edits are allowed until the deadline, 6:00 PM PST
+   Fri Dec 11 (03:00 Paris on Dec 12).
+7. **Relate feedback: sent 2026-12-10**, 3 reports (see `docs/relate_notes.md`).
+
+**Until judging ends (Dec 17):** keep the repo public with the `relate` topic, Pages live,
+the YouTube video public or unlisted, and fork issues 3 and 4; don't break the JUDGES.md path.
 
 **Your call (not blocking):** psf__requests-2153 is still the featured "past fix" example.
 On 2026-12-04 I found that its issue (#2045) is ten weeks older than the commit the panel
