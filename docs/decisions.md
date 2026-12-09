@@ -586,3 +586,21 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
     is built on, and the Devpost text says BugTrail is not a Relate or Neo4j product.
   - `docs/devpost_submission.md` has the three Section 4 lists: Relate capabilities used,
     third-party tools, AI tools used.
+
+### D45. Video scene 5: what the demo graph says about #6643 (2026-12-09)
+
+- **Checked before captioning the Claude Code take.** In the take, Claude says the indexed
+  code (commit 3c7baaa) has no leading-slash guard in `HTTPAdapter.request_url`.
+  - That is true: `git show 3c7baaa0:src/requests/adapters.py` has no guard.
+  - But the store does **not** predate the #6643 fix. Fix 60389df6 (2024-02-21) is an
+    ancestor of 3c7baaa0, and the store has MODIFIED edges from both 60389df6 and
+    fd628095 to `request_url`. Upstream fd628095 (2026-05-10, "Preserve leading slashes
+    in request path_url") removed the guard and changed the #6643 test to check that
+    `//v:h` is kept.
+- **So the video says neither "the demo graph already contains the fix" nor "it predates the
+  fix".** The scene 5 caption claims only what the take shows: triage finds suspects, and
+  next_hop walks the Relate graph from the top suspect to `HTTPAdapter.request_url`, the
+  function the real fix changed. `docs/demo_script.md` (scene 5 row and check) and
+  `docs/claude_code_demo.md` say so.
+- **Edit.** The waiting part is sped up 3×, the answer plays at normal speed, and the last
+  frame is held 4 s (14.4 s, answer on screen about 9.5 s). The final cut is 1:58 at 1080p.

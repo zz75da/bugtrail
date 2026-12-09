@@ -21,6 +21,9 @@ Do these in order. Every other item is done and pushed.
 
 4. **Record the video** following `docs/demo_script.md`: ≤ 2:00, burned-in captions, upload
    to YouTube (public or unlisted). The ffmpeg command for the captions is in the script.
+   - Done 2026-12-09: the silent 1080p cut (1:58, captions burned in, scene 5 = your
+     Claude Code take, edited per D45) and the narration sheet with times are in your
+     private folder. Left: record the voice, add it, upload.
    - Read the 2153 wording rule in "Checks before upload". The issue was filed on
      2014-05-16, and the "past fix" commit is from 2014-07-24. So say "made while the issue
      was open", never "before the issue".
@@ -64,6 +67,7 @@ experiment.
 | JUDGES step 4 prompts in the `claude` CLI on this PC | **Verified 2026-12-05**: both servers connected; triage + next_hop, then `tests_for` found the #6643 regression test; `relate.read_cypher` gave the 5 most-changed functions (now listed in claude_code_demo.md, with why triage ignores issue numbers in docstrings) |
 | Bot on the fork (`zz75da/requests`, public action), 2026-12-07 | Both runs passed (about 46 s). **Bug found:** GitHub autolinked `#N` ranks in the comment ("keyword #3" → psf/requests#3). The first comments created 4 cross-references on psf/requests (#7425 twice, #7429, #7460, #7497); subscribers may have been notified. Deleting the comments did **not** remove them (an earlier line here said it did); deleting fork issues 1 and 2 did. Every text field is now escaped, test added (D44). **Reopened as fork issues 3 and 4: both runs passed, no issue links, no upstream entry** (19 numbers checked); screenshots in `docs/img/bot_comment_1.png` (issue 3) and `_2.png` (issue 4) |
 | Rules check (official rules, Nov 27 version), 2026-12-07 | No other entry named in tracked files (README table now compares categories only); no Relate/Neo4j logo or mascot; no "official/endorsed/certified" wording; Devpost draft has Relate capabilities, third-party tools and AI tools lists (D44). Old README versions in the git history still have the earlier table |
+| Scene 5 fact check (Claude: "the indexed code has no leading-slash guard"), 2026-12-09 | **True for the code, but the store postdates the fix**: 60389df6 is an ancestor of 3c7baaa0; upstream fd628095 (May 2026) removed the guard. The video and docs make neither claim (D45) |
 | Archive-URL uvx (`--no-cache`) after the repo went public | **Verified 2026-12-07**: tests to run and past fix 9eab9f74 shown. JUDGES now says the other sections show today's requests (2023–2026 commits) |
 | JUDGES step 1 on a clean Windows 10 PC (Git installed, repo still private) | **Verified 2026-12-05**: the second run built, then printed SUSPECTS, TESTS TO RUN and the past fix 9eab9f74 |
 | JUDGES.md Relate CLI queries a–c | outputs match the "Expected" lines |

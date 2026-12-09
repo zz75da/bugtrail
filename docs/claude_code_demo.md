@@ -43,7 +43,11 @@ The traceback bonus behind `HTTPAdapter.send` is a product feature, not a measur
 Seen in a real run: Claude walked down from the wrappers to `HTTPAdapter.request_url`, and
 `tests_for` found `test_request_url_handles_leading_path_separators`, whose docstring cites
 #6643. That test exists because the demo store is a snapshot taken **after** #6643 was
-fixed. On the day an issue is reported, its regression test doesn't exist yet. So triage
+fixed (commit 60389df6, 2024). Since then, upstream commit fd628095 (May 2026, "Preserve
+leading slashes in request path_url") removed the guard and turned that test around: it now
+checks that `//v:h` is kept. So the indexed `request_url` has no leading-slash guard, and
+Claude may say so; both commits are MODIFIED edges of `HTTPAdapter.request_url` in the
+store. On the day an issue is reported, its regression test doesn't exist yet. So triage
 deliberately doesn't match issue numbers in docstrings: that would only work in hindsight.
 The 150-bug benchmark avoids this by indexing each repository at the bug's base commit.
 
