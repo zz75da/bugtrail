@@ -145,7 +145,7 @@ flowchart LR
 
 | Relate feature | What BugTrail does with it | Why |
 |---|---|---|
-| Embedded Python package (`relate-db` 1.5), single-file store | One `.rl` per repo snapshot; `data/bugtrail.rl` is committed | Judges and agents open the exact store we measured; nothing to deploy |
+| Embedded Python package (`relate-db` 1.5), single-file store | One `.rl` per repo snapshot; `data/bugtrail.rl` is committed | Judges and agents open the same file the CLI and MCP servers use; nothing to deploy. The benchmark and the Action build one `.rl` per repo snapshot the same way |
 | Explicit transactions, `UNWIND $rows` + `MERGE` on unique constraints | Ingest is one transaction, replacing the repo's slice | Re-indexing is idempotent; a crash never leaves a half store |
 | `FULLTEXT INDEX` (functions, commit messages) | BM25 over names, split identifiers, docstrings, code | Issues quote identifiers and error words |
 | `VECTOR INDEX` with filter columns `WITH [f.repo, f.is_test]` | Cosine over local bge-small embeddings | Issues that describe behaviour without naming code |
