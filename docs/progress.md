@@ -22,8 +22,9 @@ Do these in order. Every other item is done and pushed.
 4. **Video: done 2026-12-09.** Uploaded to YouTube: <https://www.youtube.com/watch?v=ubrMLwkIJhk> (1:59, 1080p, burned-in
    captions, your voice-over; follows `docs/demo_script.md`). Paste this link in Devpost's
    "Video demo link" field and in the relate-ideas PR.
-5. **Open the relate-ideas PR**: follow `docs/relate_ideas_pr.md` (fork jexp/relate-ideas,
-   add the entry, open the PR). Add the video link if you have it.
+5. **relate-ideas PR: opened 2026-12-10**, <https://github.com/jexp/relate-ideas/pull/4>.
+   It adds `Project/bugtrail.md` (vault convention, wikilinks checked) and one README line
+   under Software & Code Intelligence. Nothing left to do unless the maintainer asks.
 6. **Submit on Devpost**, using `docs/devpost_submission.md`: title, tagline, the text
    sections, the Built-with tags, and the gallery in the listed order. Paste the video link.
    - Editing is allowed until the deadline: "You may edit your submission until the
