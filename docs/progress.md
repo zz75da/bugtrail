@@ -19,14 +19,9 @@ Do these in order. Every other item is done and pushed.
 
 **Wed Dec 9**
 
-4. **Record the video** following `docs/demo_script.md`: ≤ 2:00, burned-in captions, upload
-   to YouTube (public or unlisted). The ffmpeg command for the captions is in the script.
-   - Done 2026-12-09: the silent 1080p cut (1:58, captions burned in, scene 5 = your
-     Claude Code take, edited per D45) and the narration sheet with times are in your
-     private folder. Left: record the voice, add it, upload.
-   - Read the 2153 wording rule in "Checks before upload". The issue was filed on
-     2014-05-16, and the "past fix" commit is from 2014-07-24. So say "made while the issue
-     was open", never "before the issue".
+4. **Video: done 2026-12-09.** Uploaded to YouTube: <https://www.youtube.com/watch?v=ubrMLwkIJhk> (1:59, 1080p, burned-in
+   captions, your voice-over; follows `docs/demo_script.md`). Paste this link in Devpost's
+   "Video demo link" field and in the relate-ideas PR.
 5. **Open the relate-ideas PR**: follow `docs/relate_ideas_pr.md` (fork jexp/relate-ideas,
    add the entry, open the PR). Add the video link if you have it.
 6. **Submit on Devpost**, using `docs/devpost_submission.md`: title, tagline, the text

@@ -31,7 +31,7 @@ for 90% of 150 real issues, from the issue text alone.
 **Links:**
 - Repo: https://github.com/zz75da/bugtrail
 - Browser demo: https://zz75da.github.io/bugtrail/
-- Video: YouTube link, to add after recording
+- Video (1:59): https://www.youtube.com/watch?v=ubrMLwkIJhk
 
 ## Inspiration
 

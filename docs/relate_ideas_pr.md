@@ -34,9 +34,10 @@ Opening it is on the to-do list at the top of `docs/progress.md`. Steps:
 > top 5 for 90% of them. The nulls are published too (graph re-ranking, past-fix seeds).
 > Notes on Relate itself, including a git-to-graph repro, are in `docs/relate_notes.md`.
 > Repo: https://github.com/zz75da/bugtrail. Demo: https://zz75da.github.io/bugtrail/
+> Video (2 min): https://www.youtube.com/watch?v=ubrMLwkIJhk
 
 **Entry text for the list:**
 
 ```markdown
-- **[BugTrail](https://github.com/zz75da/bugtrail)** (built): report-time bug triage. A GitHub issue in; suspect functions with evidence paths, tests to run, co-change warnings and similar past fixes out. Hybrid FULLTEXT + VECTOR search with RRF in one Cypher statement, a `next_hop` MCP tool (Graph-Walking Agent Cursor), Relate's read-only MCP server, and a WASM browser demo. Measured on 150 SWE-bench issues. [Demo](https://zz75da.github.io/bugtrail/)
+- **[BugTrail](https://github.com/zz75da/bugtrail)** (built): report-time bug triage. A GitHub issue in; suspect functions with evidence paths, tests to run, co-change warnings and similar past fixes out. Hybrid FULLTEXT + VECTOR search with RRF in one Cypher statement, a `next_hop` MCP tool (Graph-Walking Agent Cursor), Relate's read-only MCP server, and a WASM browser demo. Measured on 150 SWE-bench issues. [Demo](https://zz75da.github.io/bugtrail/) · [Video](https://www.youtube.com/watch?v=ubrMLwkIJhk)
 ```

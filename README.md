@@ -25,7 +25,7 @@ didn't work is reported too.
 
 ![BugTrail in the browser: a benchmark issue, its suspects with the real fix at #1, the evidence path, similar past fixes, the Benchmark tab](docs/img/bugtrail_demo.gif)
 
-Built for the Relate by Neo4j Hackathon (December 2026).
+Built for the Relate by Neo4j Hackathon (December 2026). **Demo video (2 min):** <https://www.youtube.com/watch?v=ubrMLwkIJhk>
 
 ## Try it
 
