@@ -55,6 +55,10 @@ Needs [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/) (on Windo
 `winget install --id Git.Git -e`). The first run downloads the local embedding model (about
 70 MB). The demo store `data/bugtrail.rl` (psf/requests) is committed.
 
+**Versions used:** relate-db 1.5.0 (pinned in `pyproject.toml`), the Relate CLI v1.5.0
+(`relate --version`), `@relate/relate-wasm` 1.5.0 (vendored in `web/vendor/relate-wasm/`)
+and Python 3.12 (3.11 or later works; uv installs it if needed).
+
 **No API key, no paid service.** Triage, the browser demo, the MCP server and the GitHub
 Action use no LLM; the only model is the local embedding model BAAI/bge-small-en-v1.5
 (fastembed, CPU). Two optional extras use a model you bring yourself:
@@ -293,6 +297,11 @@ comment" tab shows the exact comment for any issue.
 agent ran on a local Ollama model. `BudgetGuard` caps any paid call at 1 € (never reached).
 
 ## AI assistance, data and licenses
+
+### Prior work
+
+None. BugTrail was started on 2026-12-02, inside the contest period (first commit c94d51c);
+only open-source libraries and public data are reused, listed below and in NOTICE.
 
 - **Built during the contest.** There is no pre-existing code. Everything in this
   repository was written from December 2, 2026, inside the submission period. The git
