@@ -615,6 +615,11 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
   take labelled as sped up 3× while waiting, and the bot comment labelled as a real comment on
   a psf/requests fork. Only footage of BugTrail, GitHub and Claude Code; no music.
 - **Links.** Devpost, the README and `docs/devpost_submission.md` point to the new video,
-  <https://www.youtube.com/watch?v=Xs1H72BHQBo>. The first video,
+  <https://www.youtube.com/watch?v=r5ObL7MrFic>. The first video,
   <https://www.youtube.com/watch?v=ubrMLwkIJhk>, stays online because the open relate-ideas
   PR links to it.
+- **Re-upload (same day).** The first upload of the second cut had audible microphone hiss.
+  ffmpeg's denoisers (afftdn, anlmdn) lowered it by only 3–5 dB, so the voice-over was
+  cleaned offline with DeepFilterNet 3 (hiss −50 dB → silence, voice level unchanged, no word
+  trimmed) and the cut re-uploaded: <https://www.youtube.com/watch?v=r5ObL7MrFic>.
+  DeepFilterNet and faster-whisper (used to check the timing) are listed with the AI tools.

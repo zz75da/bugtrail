@@ -25,7 +25,7 @@ didn't work is reported too.
 
 ![BugTrail in the browser: a benchmark issue, its suspects with the real fix at #1, the evidence path, similar past fixes, the Benchmark tab](docs/img/bugtrail_demo.gif)
 
-Built for the Relate by Neo4j Hackathon (December 2026). **Demo video (2 min):** <https://www.youtube.com/watch?v=Xs1H72BHQBo>
+Built for the Relate by Neo4j Hackathon (December 2026). **Demo video (2 min):** <https://www.youtube.com/watch?v=r5ObL7MrFic>
 
 ## Try it
 
@@ -315,6 +315,8 @@ only open-source libraries and public data are reused, listed below and in NOTIC
   - *Optional agent mode* (off by default, `python -m bugtrail.agent.run`) runs qwen3:4b
     locally through Ollama. qwen3:8b was used only in the Phase 6 evaluation. No hosted LLM
     is called.
+  - *Demo video:* the voice-over is my own recording; DeepFilterNet 3 (local) removed the
+    microphone hiss, and faster-whisper (local) transcribed the cut to check the timing.
 - **Open-source libraries.** relate-db and `@relate/relate-wasm`, fastembed, FastMCP,
   LangGraph (optional agent), cytoscape.js and the Inter / JetBrains Mono fonts. All are
   listed with their licenses in [NOTICE](NOTICE) and `pyproject.toml`.

@@ -31,7 +31,7 @@ for 90% of 150 real issues, from the issue text alone.
 **Links:**
 - Repo: https://github.com/zz75da/bugtrail
 - Browser demo: https://zz75da.github.io/bugtrail/
-- Video (1:50): https://www.youtube.com/watch?v=Xs1H72BHQBo
+- Video (1:50): https://www.youtube.com/watch?v=r5ObL7MrFic
 
 ## Inspiration
 
@@ -177,6 +177,8 @@ All open source or free to use; licenses in NOTICE. AI tools are listed separate
 | qwen3:4b via Ollama (local) | Runtime, optional, off by default | The opt-in agent mode (`python -m bugtrail.agent.run`). Never used by `bugtrail triage`, the browser, the MCP tools or the bot |
 | qwen3:8b via Ollama (local) | Development evaluation only | Compared in the Phase 6 agent benchmark, then dropped. Not shipped as a default |
 | bge-small-en-v1.5 via fastembed (local, CPU) | Runtime | Embedding model for vector search. Not a generative model |
+| DeepFilterNet 3 (local, CPU) | Demo video only | Removed microphone hiss from my recorded voice-over. The voice and words are mine |
+| faster-whisper base.en (local, CPU) | Demo video only | Transcribed the cut to check each voice line sits in its scene. Nothing generated |
 
 **No hosted LLM is called at runtime.** Default triage writes its suspects, "why" sentences
 and next actions from templates over graph paths.
@@ -192,6 +194,8 @@ and next actions from templates over graph paths.
   - *Runtime:* there is no hosted LLM. Triage is templates over graph paths, plus a local
     embedding model (bge-small, CPU).
   - An optional, off-by-default agent mode runs a local qwen3 model via Ollama.
+  - *Demo video:* my own voice; DeepFilterNet 3 (local) removed the mic hiss, and
+    faster-whisper (local) transcribed the cut to check the timing.
 - **Open-source libraries.** relate-db, `@relate/relate-wasm`, fastembed, FastMCP,
   LangGraph (optional), cytoscape.js, Inter and JetBrains Mono. Licenses are in NOTICE.
 - **Data.**
