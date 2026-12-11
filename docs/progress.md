@@ -19,13 +19,12 @@ Do these in order. Every other item is done and pushed.
 
 **Wed Dec 9**
 
-4. **Video: done 2026-12-09.** Uploaded to YouTube: <https://www.youtube.com/watch?v=ubrMLwkIJhk> (1:59, 1080p, burned-in
-   captions, your voice-over; follows `docs/demo_script.md`). Paste this link in Devpost's
-   "Video demo link" field and in the relate-ideas PR.
+4. **Video: done 2026-12-09.** First cut uploaded to YouTube (1:59, 1080p, burned-in
+   captions, your voice-over; follows `docs/demo_script.md`).
    **Replaced 2026-12-11** by a shorter second cut: <https://www.youtube.com/watch?v=r5ObL7MrFic>
    (1:50, 1080p, one caption per scene, re-recorded voice-over, hiss removed offline with DeepFilterNet).
-   This is the link in Devpost and the README; the first video stays online because the relate-ideas PR
-   links to it. (An intermediate upload of the same cut, Xs1H72BHQBo, had audible mic hiss.)
+   This is the link in Devpost, the README and the docs. The first cut stays online until the
+   relate-ideas PR text is updated to the new link. (An intermediate upload of the same cut, Xs1H72BHQBo, had audible mic hiss.)
 5. **relate-ideas PR: opened 2026-12-10**, <https://github.com/jexp/relate-ideas/pull/4>.
    It adds `Project/bugtrail.md` (vault convention, wikilinks checked) and one README line
    under Software & Code Intelligence. Nothing left to do unless the maintainer asks.

@@ -5,8 +5,7 @@ the bot comment, Claude Code.
 
 > **Superseded 2026-12-11** as the submitted video by a shorter second cut (1:50,
 > <https://www.youtube.com/watch?v=r5ObL7MrFic>): eight scenes, one caption each, same footage sources and the same
-> facts (90% [85, 95], strict 75%, past fixes as a hint). This script still describes the first cut,
-> <https://www.youtube.com/watch?v=ubrMLwkIJhk>, which stays online.
+> facts (90% [85, 95], strict 75%, past fixes as a hint). This script still describes the first cut (1:59).
 
 - Own footage only, no third-party music.
 - Upload to YouTube (public or unlisted).
