@@ -3,6 +3,11 @@
 Final cut: 1:59 (118.6 s). Problem first, then five scenes: psf__requests-1768, psf__requests-2153, the Benchmark tab,
 the bot comment, Claude Code.
 
+> **Superseded 2026-12-11** as the submitted video by a shorter second cut (1:50,
+> <https://www.youtube.com/watch?v=Xs1H72BHQBo>): eight scenes, one caption each, same footage sources and the same
+> facts (90% [85, 95], strict 75%, past fixes as a hint). This script still describes the first cut,
+> <https://www.youtube.com/watch?v=ubrMLwkIJhk>, which stays online.
+
 - Own footage only, no third-party music.
 - Upload to YouTube (public or unlisted).
 - Record at 1440×900, light theme for the browser.

@@ -48,7 +48,7 @@ USES_TECH:
 
 **Built:** [github.com/zz75da/bugtrail](https://github.com/zz75da/bugtrail)
 · [live in the browser](https://zz75da.github.io/bugtrail/) (RelateDB WASM)
-· [2-minute video](https://www.youtube.com/watch?v=ubrMLwkIJhk)
+· [2-minute video](https://www.youtube.com/watch?v=Xs1H72BHQBo)
 
 ## What
 
@@ -116,5 +116,5 @@ This PR adds `Project/bugtrail.md` and one line under Software & Code Intelligen
 
 Repo: https://github.com/zz75da/bugtrail
 Demo: https://zz75da.github.io/bugtrail/
-Video: https://www.youtube.com/watch?v=ubrMLwkIJhk
+Video: https://www.youtube.com/watch?v=Xs1H72BHQBo
 ```

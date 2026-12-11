@@ -604,3 +604,17 @@ Rule used: pick the simplest reproducible option that serves the judging grid.
   `docs/claude_code_demo.md` say so.
 - **Edit.** The waiting part is sped up 3×, the answer plays at normal speed, and the last
   frame is held 4 s (14.4 s, answer on screen about 9.5 s). The final cut is 1:58 at 1080p.
+
+### D46. A shorter second video replaces the first in the submission (2026-12-11)
+
+- **Why.** The first cut (1:59) read as a feature walkthrough with long captions. The second
+  cut (1:50) tells one story in eight scenes: a bug report, where to look, the past fix, Claude
+  Code walking the graph, the bot comment, the benchmark, the end card. One short caption
+  per scene and the voice re-recorded scene by scene.
+- **Same facts.** 90% [85, 95] with the strict 75% on screen, misses listed, the Claude Code
+  take labelled as sped up 3× while waiting, and the bot comment labelled as a real comment on
+  a psf/requests fork. Only footage of BugTrail, GitHub and Claude Code; no music.
+- **Links.** Devpost, the README and `docs/devpost_submission.md` point to the new video,
+  <https://www.youtube.com/watch?v=Xs1H72BHQBo>. The first video,
+  <https://www.youtube.com/watch?v=ubrMLwkIJhk>, stays online because the open relate-ideas
+  PR links to it.
